@@ -61,7 +61,8 @@ class DrawdownControl:
         self.halt_year = None
 
 
-def _prepare_product(product: str, cfg: dict, tq_auth: dict) -> pd.DataFrame:
+def _prepare_product(product: str, cfg: dict, tq_auth: dict,
+                     q8_log: list | None = None) -> pd.DataFrame:
     tq_symbol = cfg["tq_continuous"][product]
     bt = cfg["backtest"]
     start = datetime.fromisoformat(bt["data_start"])
@@ -73,7 +74,7 @@ def _prepare_product(product: str, cfg: dict, tq_auth: dict) -> pd.DataFrame:
                             cfg["regime"]["proximity_fraction"]).shift(1)
     trend = compute_trend(daily, cfg).shift(1)
     sig = generate_signals(bars, regime, product, cfg, trend=trend,
-                           ablation=cfg.get("ablation", {}))
+                           ablation=cfg.get("ablation", {}), q8_log=q8_log)
     bars = bars.copy()
     bars["signal"] = sig["signal"].to_numpy()
     bars["reason"] = sig["reason"].to_numpy()
@@ -163,6 +164,7 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
             "exit_time": ts, "exit": px, "reason": reason,
             "lots": pos.lots, "margin": pos.levels["margin"],
             "regime": pos.entry_regime, "trend": pos.entry_trend,
+            "pattern": getattr(pos, "entry_pattern", "unknown"),
             "pnl": net, "equity": equity,
         })
         positions[p] = None
@@ -200,6 +202,13 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
                     pos.entry_time = pending[p]["signal_time"]
                     pos.entry_regime = pending[p]["regime"]
                     pos.entry_trend = pending[p]["trend"]
+                    # 提取 pattern_type（诊断用，不改变交易逻辑）
+                    # pending reason 格式: "形态:double_top" / "趋势加严:hs_top" / "均线粘合+量价"
+                    _pr = pending[p].get("reason", "")
+                    if ":" in _pr:
+                        pos.entry_pattern = _pr.split(":", 1)[1]
+                    else:
+                        pos.entry_pattern = _pr if _pr else "unknown"
                     positions[p] = pos
                 pending[p] = None
 
@@ -216,9 +225,12 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
             unrealized[p] = 0.0
 
         # 信号（仅信号期、无持仓、未熔断）
+        # H1 诊断：禁止 High regime Short（不改变正式策略）
+        _sig = int(row["signal"])
+        _ban_hs = ablation.get("ban_high_short") and _sig == -1 and row["regime"] == "high"
         if ts >= sig_start and positions[p] is None and pending[p] is None \
-                and not ddc.halted and int(row["signal"]) != 0:
-            pending[p] = {"direction": int(row["signal"]), "signal_time": ts,
+                and not ddc.halted and _sig != 0 and not _ban_hs:
+            pending[p] = {"direction": _sig, "signal_time": ts,
                           "reason": row["reason"], "regime": row["regime"],
                           "trend": row["trend"]}
 
