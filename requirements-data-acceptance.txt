@@ -1,3 +1,0 @@
-pandas>=2.0
-tqsdk>=3.10
-tushare>=1.4
