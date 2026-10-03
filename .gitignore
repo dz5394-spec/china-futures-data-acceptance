@@ -4,3 +4,20 @@ __pycache__/
 venv/
 outputs/
 work/
+
+# ---- 凭证：绝不提交 ----
+.env
+*.pem
+*.key
+
+# ---- 系统文件 ----
+.DS_Store
+Thumbs.db
+
+# ---- 数据：只忽略原始/缓存大文件 ----
+# 注意：不要忽略整个 data/，data/validation/ 下的小型验收结果需要进 Git
+data/raw/
+data/cache/
+*.h5
+*.hdf5
+*.parquet
