@@ -62,6 +62,45 @@ def test_compute_trend_range():
     assert t.iloc[-1] == "range"
 
 
+def _cfg_with_method(method):
+    import copy
+    c = copy.deepcopy(CFG)
+    c["trend"]["method"] = method
+    return c
+
+
+def test_compute_trend_adx_up():
+    from cta_v1.regime import add_adx
+    d = _daily_trend(n=200, drift=1.0)
+    f = add_adx(d, 14)
+    assert f["adx"].iloc[-1] > 25  # 稳定上涨 ADX 应显著
+    t = compute_trend(d, _cfg_with_method("adx"))
+    assert t.iloc[-1] == "up"
+
+
+def test_compute_trend_ma_up():
+    d = _daily_trend(n=200, drift=1.0)
+    t = compute_trend(d, _cfg_with_method("ma"))
+    assert t.iloc[-1] == "up"
+
+
+def test_compute_trend_ma_range():
+    import numpy as np
+    rng = np.random.default_rng(1)
+    d = _daily_trend(n=200, drift=0.0)
+    d["close"] = d["close"] + rng.normal(0, 0.5, len(d))
+    d["high"] = d["close"] + 0.5
+    d["low"] = d["close"] - 0.5
+    t = compute_trend(d, _cfg_with_method("ma"))
+    assert t.iloc[-1] == "range"
+
+
+def test_compute_trend_none():
+    d = _daily_trend(n=120, drift=1.0)
+    t = compute_trend(d, _cfg_with_method("none"))
+    assert (t == "range").all()
+
+
 def _flat_bars(n, price=100.0):
     return pd.DataFrame({
         "datetime": pd.date_range("2024-01-01", periods=n, freq="30min"),

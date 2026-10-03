@@ -4,10 +4,11 @@
     "smoothing": "wilder"
   },
   "backtest": {
-    "data_end": "2024-10-20",
-    "data_start": "2023-06-01",
-    "signal_end": "2024-10-20",
-    "signal_start": "2024-01-01"
+    "data_start": "2022-07-01",
+    "data_end": "2025-12-31",
+    "signal_start": "2023-01-01",
+    "signal_end": "2025-12-31",
+    "_note": "2023/2024/2025 三年全品种回测；2022-07起为F4 126天预热"
   },
   "capital": {
     "add_capital_amount": 1000000,
@@ -159,7 +160,18 @@
       "halt": "B 趋势市观望",
       "strict": "C 趋势市加严（形态+均线+量价）"
     },
-    "_note": "F4.5 Deyun 2026-10-03 决策：ER + C；后续回测对比 ER/ADX/MA × A/B/C"
+    "_note": "F4.5 Deyun 2026-10-03 决策：ER + C；后续回测对比 ER/ADX/MA × A/B/C",
+    "adx_period": 14,
+    "adx_enter": 25,
+    "adx_exit": 20,
+    "ma_fast": 20,
+    "ma_slow": 60,
+    "_methods": {
+      "kaufman_er": "ER(30)",
+      "adx": "ADX(14)",
+      "ma": "MA20/60",
+      "none": "无趋势过滤（基线）"
+    }
   },
   "drawdown": {
     "max_drawdown": 0.3,

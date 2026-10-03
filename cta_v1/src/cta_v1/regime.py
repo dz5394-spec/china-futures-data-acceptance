@@ -46,7 +46,8 @@ def compute_regime(daily: pd.DataFrame, lookback: int = 126,
 
 
 # ---------------------------------------------------------------------------
-# F4.5 趋势状态判定（Kaufman 效率比，Deyun 2026-10-03 决策：ER + 行为 C）
+# F4.5 趋势状态判定（Deyun 2026-10-03 决策：ER 方法 + 行为 C；
+#           ADX / MA 为回测对比备选，2026-10-03 实施）
 # ---------------------------------------------------------------------------
 
 def kaufman_er(close: pd.Series, period: int = 30) -> pd.Series:
@@ -57,25 +58,34 @@ def kaufman_er(close: pd.Series, period: int = 30) -> pd.Series:
     return er.rename("er")
 
 
-def compute_trend(daily: pd.DataFrame, cfg: dict) -> pd.Series:
-    """F4.5 趋势判定（日线）。返回 Series（index=日期）："up"/"down"/"range"。
+def add_adx(frame: pd.DataFrame, period: int = 14) -> pd.DataFrame:
+    """Wilder ADX / +DI / -DI（日线）。"""
+    out = frame.copy()
+    high, low, close = out["high"], out["low"], out["close"]
+    prev_high, prev_low, prev_close = high.shift(1), low.shift(1), close.shift(1)
+    up_move, down_move = high - prev_high, prev_low - low
+    plus_dm = ((up_move > down_move) & (up_move > 0)).astype(float) * up_move
+    minus_dm = ((down_move > up_move) & (down_move > 0)).astype(float) * down_move
+    tr = pd.concat([high - low, (high - prev_close).abs(),
+                    (low - prev_close).abs()], axis=1).max(axis=1)
+    alpha = 1.0 / period
+    tr_s = tr.ewm(alpha=alpha, min_periods=period, adjust=False).mean()
+    plus_di = 100 * plus_dm.ewm(alpha=alpha, min_periods=period, adjust=False).mean() / tr_s
+    minus_di = 100 * minus_dm.ewm(alpha=alpha, min_periods=period, adjust=False).mean() / tr_s
+    dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, float("nan"))
+    out["adx"] = dx.ewm(alpha=alpha, min_periods=period, adjust=False).mean()
+    out["plus_di"] = plus_di
+    out["minus_di"] = minus_di
+    return out
 
-    规则：
-    - ER(30) > 0.35 → 趋势（方向：收盘价>MA60 为 up，否则 down）
-    - ER(30) < 0.25 → range
-    - 之间 → 保持上一状态（施密特滞后，防鞭打）
-    - 涨跌停日（|涨跌幅|≥7%）的 ER 作废，保持上一状态
-    - 进入趋势需 raw 方向连续 3 天一致（确认）；退出立即（raw 变 range 或变向）
-    - 调用方需 shift(1) 防未来函数。
-    """
-    t = cfg["trend"]
+
+def _raw_from_er(daily: pd.DataFrame, t: dict) -> list[str]:
+    """ER 方法的 raw 趋势（带施密特滞后与涨跌停剔除）。"""
     frame = daily.copy().reset_index(drop=True)
     close = frame["close"]
     ma60 = close.rolling(t["direction_ma"], min_periods=t["direction_ma"]).mean()
     limit_day = (close / close.shift(1) - 1).abs() >= t["limit_day_threshold"]
-    er = kaufman_er(close, t["er_period"])
-    er = er.mask(limit_day)  # 涨跌停日 ER 作废
-
+    er = kaufman_er(close, t["er_period"]).mask(limit_day)  # 涨跌停日 ER 作废
     raw: list[str] = []
     for i in range(len(frame)):
         e = er.iloc[i]
@@ -88,19 +98,80 @@ def compute_trend(daily: pd.DataFrame, cfg: dict) -> pd.Series:
             raw.append("range")
         else:
             raw.append(raw[-1] if raw else "range")
+    return raw
 
+
+def _raw_from_adx(daily: pd.DataFrame, t: dict) -> list[str]:
+    """ADX 方法的 raw 趋势。"""
+    frame = add_adx(daily.copy().reset_index(drop=True), t["adx_period"])
+    raw: list[str] = []
+    for i in range(len(frame)):
+        adx = frame["adx"].iloc[i]
+        if pd.isna(adx):
+            raw.append(raw[-1] if raw else "range")
+            continue
+        if adx > t["adx_enter"]:
+            raw.append("up" if frame["plus_di"].iloc[i] > frame["minus_di"].iloc[i] else "down")
+        elif adx < t["adx_exit"]:
+            raw.append("range")
+        else:
+            raw.append(raw[-1] if raw else "range")
+    return raw
+
+
+def _raw_from_ma(daily: pd.DataFrame, t: dict) -> list[str]:
+    """均线方法（原方案）的 raw 趋势。"""
+    frame = daily.copy().reset_index(drop=True)
+    close = frame["close"]
+    ma_fast = close.rolling(t["ma_fast"], min_periods=t["ma_fast"]).mean()
+    ma_slow = close.rolling(t["ma_slow"], min_periods=t["ma_slow"]).mean()
+    raw: list[str] = []
+    for i in range(len(frame)):
+        if pd.isna(ma_fast.iloc[i]) or pd.isna(ma_slow.iloc[i]):
+            raw.append(raw[-1] if raw else "range")
+            continue
+        c, f, s = close.iloc[i], ma_fast.iloc[i], ma_slow.iloc[i]
+        if f > s and c > s:
+            raw.append("up")
+        elif f < s and c < s:
+            raw.append("down")
+        else:
+            raw.append("range")
+    return raw
+
+
+def _confirm(raw: list[str], confirm_bars: int) -> list[str]:
+    """确认状态机：进入需 raw 方向连续 confirm_bars 天一致；退出立即。"""
     states: list[str] = []
     for i, r in enumerate(raw):
         prev = states[-1] if states else "range"
         if prev == "range":
-            # 进入：raw 方向连续 confirm_bars 天一致
-            if r != "range" and i + 1 >= t["confirm_bars"] and \
-                    all(x == r for x in raw[i + 1 - t["confirm_bars"]:i + 1]):
+            if r != "range" and i + 1 >= confirm_bars and \
+                    all(x == r for x in raw[i + 1 - confirm_bars:i + 1]):
                 states.append(r)
             else:
                 states.append("range")
         else:
-            # 退出：raw 变 range 或变向 → 立即退出
             states.append("range" if r != prev else prev)
+    return states
+
+
+def compute_trend(daily: pd.DataFrame, cfg: dict) -> pd.Series:
+    """F4.5 趋势判定（日线）。返回 Series（index=日期）："up"/"down"/"range"。
+
+    cfg["trend"]["method"]: kaufman_er / adx / ma / none（none → 全 range）。
+    调用方需 shift(1) 防未来函数。
+    """
+    t = cfg["trend"]
+    method = t.get("method", "kaufman_er")
+    if method == "none":
+        raw = ["range"] * len(daily)
+    elif method == "adx":
+        raw = _raw_from_adx(daily, t)
+    elif method == "ma":
+        raw = _raw_from_ma(daily, t)
+    else:
+        raw = _raw_from_er(daily, t)
+    states = _confirm(raw, t["confirm_bars"])
     return pd.Series(states, index=pd.to_datetime(daily["datetime"]).dt.date,
                      name="trend")
