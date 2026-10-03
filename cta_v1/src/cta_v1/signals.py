@@ -1,0 +1,147 @@
+"""F5 开仓组合（信号在 30 分钟 K 线收盘时计算）。
+
+流程（每根 bar，收盘时）：
+1. 特征：均线粘合(Q1A) / 持仓量回升(Q3A) / 分时反转(Q4C) / 急涨急跌(Q2B) / 形态(F5.1)
+2. 备选触发：(a) 形态信号；(b) 无形态时 均线粘合 AND 量价配合(持仓回升+反转)
+   - 中位（mid）时只允许 (a) 形态路径（F4.1：中间看形态）
+3. 方向一致性：high→只做空，low→只做多（F4）
+4. Q2B：急涨急跌方向不追
+5. Q8：所需止损 > 保证金×16.5% → 剔除
+6. Q9：止盈目标前有整数关口/前高低/均线压制 → 剔除
+7. F2.2：主力持仓量 ≥ 10 万（品种合计的充分条件）否则剔除
+
+输出 generate_signals(...) -> Series(+1/-1/0)，附带 reason 列的 DataFrame。
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+from .indicators import add_atr, add_ma, intraday_surge, ma_bind, oi_surge, reversal_bars
+from .patterns import detect_patterns
+from .portfolio import position_lots, position_margin
+
+
+def add_features(bars: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """计算全部信号特征列（无未来函数）。"""
+    df = add_ma(bars, cfg["ma"]["periods"])
+    df = add_atr(df, cfg["atr"]["period"])
+    df["bind3"] = ma_bind(df, [5, 10, 20], cfg["ma"]["bind_3_threshold"],
+                          cfg["ma"]["bind_min_bars"])
+    df["bind2"] = ma_bind(df, [40, 60], cfg["ma"]["bind_2_threshold"],
+                          cfg["ma"]["bind_min_bars"])
+    df["ma_bind"] = df["bind3"] & df["bind2"]
+    df["oi_surge"] = oi_surge(df["close_oi"], cfg["oi_surge"]["lookback_bars"],
+                              cfg["oi_surge"]["multiple"])
+    df["reversal"] = reversal_bars(df, cfg["reversal"]["bars"])
+    df["surge"] = intraday_surge(df, cfg["intraday_filter"]["bars"],
+                                 cfg["intraday_filter"]["atr_multiple"])
+    pat = detect_patterns(df)
+    df["pattern_signal"] = pat["pattern_signal"]
+    df["pattern_name"] = pat["pattern_name"]
+    return df
+
+
+def _barriers(entry: float, tp: float, df: pd.DataFrame, i: int, cfg: dict,
+              direction: int) -> str | None:
+    """Q9A：返回阻碍原因，无阻碍返回 None。"""
+    lo_i, hi_i = (entry, tp) if direction == 1 else (tp, entry)
+    win = df.iloc[max(0, i - cfg["entry_filters"]["sr_lookback_bars"]):i]
+    # 整数关口：百位整数边界
+    import math
+    b = math.ceil(lo_i / 100) * 100
+    while b < hi_i:
+        return "整数关口"
+    # 前高前低
+    if direction == 1:
+        if lo_i < win["high"].max() < hi_i:
+            return "前高"
+        for p in cfg["entry_filters"]["ma_resistance"]:
+            ma = df[f"ma{p}"].iloc[i]
+            if pd.notna(ma) and lo_i < ma < hi_i:
+                return f"MA{p}压制"
+    else:
+        if lo_i < win["low"].min() < hi_i:
+            return "前低"
+        for p in cfg["entry_filters"]["ma_resistance"]:
+            ma = df[f"ma{p}"].iloc[i]
+            if pd.notna(ma) and lo_i < ma < hi_i:
+                return f"MA{p}支撑"
+    return None
+
+
+def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
+                     cfg: dict) -> pd.DataFrame:
+    """主入口。regime: index=date 的 Series（调用方已 shift(1) 防未来函数）。
+
+    返回 DataFrame["signal", "reason"]，index 与 bars 对齐。
+    """
+    df = add_features(bars, cfg)
+    contracts, risk = cfg["contracts"], cfg["risk"]
+    mult = contracts[product]["multiplier"]
+    signals = pd.Series(0, index=df.index, name="signal")
+    reasons = pd.Series("", index=df.index, name="reason")
+
+    dates = pd.to_datetime(df["datetime"]).dt.date
+    regime_by_date = dict(zip(regime.index, regime.values))
+    for i in range(len(df)):
+        rg = regime_by_date.get(dates.iloc[i], "mid")
+        # --- 备选触发 ---
+        pat = int(df["pattern_signal"].iloc[i])
+        mv = bool(df["ma_bind"].iloc[i] and df["oi_surge"].iloc[i] and df["reversal"].iloc[i])
+        cands: list[tuple[int, str]] = []
+        if pat != 0:
+            cands.append((pat, f"形态:{df['pattern_name'].iloc[i]}"))
+        if mv and rg != "mid":
+            last_up = df["close"].iloc[i] > df["open"].iloc[i]
+            cands.append((1 if last_up else -1, "均线粘合+量价"))
+        if not cands:
+            continue
+        # --- 方向一致性 ---
+        direction = 0
+        src = ""
+        for d, s in cands:
+            if rg == "high" and d == -1:
+                direction, src = d, s
+                break
+            if rg == "low" and d == 1:
+                direction, src = d, s
+                break
+            if rg == "mid" and pat != 0 and s.startswith("形态"):
+                direction, src = pat, s
+                break
+        if direction == 0:
+            reasons.iloc[i] = "方向不一致"
+            continue
+        # --- Q2B 急涨急跌不追 ---
+        if bool(df["surge"].iloc[i]):
+            move_up = df["close"].iloc[i] > df["open"].iloc[max(0, i - 2)]
+            if (move_up and direction == 1) or (not move_up and direction == -1):
+                reasons.iloc[i] = "急涨急跌"
+                continue
+        # --- F2.2 流动性（充分条件） ---
+        if df["close_oi"].iloc[i] < cfg["universe"]["min_product_oi"]:
+            reasons.iloc[i] = "持仓量不足"
+            continue
+        # --- 手数/保证金（比例制基数） ---
+        entry = float(df["close"].iloc[i])  # 过滤用收盘价代理入场价
+        lots = position_lots(product, entry, contracts)
+        if lots <= 0:
+            reasons.iloc[i] = "保证金不足1手"
+            continue
+        margin = position_margin(lots, entry, product, contracts)
+        # --- Q8 所需止损过滤 ---
+        win = df.iloc[max(0, i - cfg["entry_filters"]["sr_lookback_bars"]):i + 1]
+        sr = win["low"].min() if direction == 1 else win["high"].max()
+        need = abs(entry - sr) * lots * mult
+        if need > margin * cfg["entry_filters"]["max_stop_ratio"]:
+            reasons.iloc[i] = "止损太大"
+            continue
+        # --- Q9 阻碍过滤 ---
+        tp = entry + direction * (margin * risk["take_profit_ratio"]) / (lots * mult)
+        barrier = _barriers(entry, tp, df, i, cfg, direction)
+        if barrier:
+            reasons.iloc[i] = f"止盈受阻:{barrier}"
+            continue
+        signals.iloc[i] = direction
+        reasons.iloc[i] = src
+    return pd.DataFrame({"signal": signals, "reason": reasons})

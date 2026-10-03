@@ -80,7 +80,7 @@ class TqSdkAdapter(DataAdapter):
     def fetch_bars(self, contract: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
         if not self._pro_denied:
             try:
-                return self._fetch_pro(contract, start, end)
+                return self._fetch_pro(contract, start, end, 1800)
             except Exception as exc:
                 if _is_download_permission_error(exc):
                     self._pro_denied = True
@@ -88,6 +88,22 @@ class TqSdkAdapter(DataAdapter):
                 else:
                     raise
         return self._fetch_free(contract, self._dt_to_ns(start), self._dt_to_ns(end), 1800)
+
+    def fetch_daily_bars(self, contract: str, start: date, end: date) -> list[dict[str, Any]]:
+        """日线 OHLC（起止为 date）。pro: DataDownloader(86400)；free: get_kline_serial(86400)。"""
+        start_dt = datetime(start.year, start.month, start.day)
+        end_dt = datetime(end.year, end.month, end.day, 23, 59, 59)
+        if not self._pro_denied:
+            try:
+                return self._fetch_pro(contract, start_dt, end_dt, 86400)
+            except Exception as exc:
+                if _is_download_permission_error(exc):
+                    self._pro_denied = True
+                    self.transport = "free"
+                else:
+                    raise
+        return self._fetch_free(contract, self._dt_to_ns(start_dt),
+                                self._dt_to_ns(end_dt), 86400)
 
     def fetch_daily(self, contract: str, start: date, end: date) -> list[dict[str, Any]]:
         """日线（免费通道）：返回 [{"date": date, "close_oi": float|None}]。
@@ -113,7 +129,8 @@ class TqSdkAdapter(DataAdapter):
             self._api = None
 
     # ---- 专业版通道 ----
-    def _fetch_pro(self, contract: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
+    def _fetch_pro(self, contract: str, start: datetime, end: datetime,
+                   duration: int) -> list[dict[str, Any]]:
         import pandas as pd
         from tqsdk import TqApi, TqAuth
         from tqsdk.tools import DataDownloader
@@ -122,7 +139,7 @@ class TqSdkAdapter(DataAdapter):
         os.close(fd)
         try:
             with TqApi(auth=TqAuth(self._user, self._password)) as api:
-                task = DataDownloader(api, contract, 1800, start, end, filename)
+                task = DataDownloader(api, contract, duration, start, end, filename)
                 while not task.is_finished():
                     api.wait_update()
             frame = pd.read_csv(filename)
