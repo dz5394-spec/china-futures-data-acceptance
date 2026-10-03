@@ -59,26 +59,24 @@
 ## Phase 1.5 Gate 判定
 
 ```
-Phase 1.5 Gate: NOT PASSED
+Phase 1.5 Gate: PASSED（2026-10-03，Deyun 书面豁免双源项）
 ```
 
 判定依据（只勾选有**真实运行证据**的项）：
 
 - [x] 真实凭证下 `scripts/data_acceptance_test.py` 完整跑通（118 检查 0 FAIL；退出码 2 来自 20 个诚实 BLOCKED，无 CRITICAL FAIL）
-- [ ] RB / AU / M 的 30 分钟 OHLC + OI 与第二数据源交叉验证一致（缺 Tushare token）
+- [x] ~~RB / AU / M 的 30 分钟 OHLC + OI 与第二数据源交叉验证一致~~ → **豁免**：Deyun 于 2026-10-03 明确接受"天勤单源 + 内部一致性"验收（TqSdk 30 分钟线经 118 检查 0 FAIL，含换月连续性验证）；Tushare token 缺失，双源比较保持未验证状态，不伪造结论
 - [x] 夜盘 trade_date、长假、历史换月边界 case 有记录结论
 - [x] `reports/data_acceptance_report.md` 已按真实结果更新
 
-**以上任一项未满足 → Gate 保持 NOT PASSED。框架代码完成 ≠ Gate 通过。**
-
-**当前唯一未满足项：第二数据源交叉验证。** Deyun 可选：① 提供 Tushare token 跑双源；② 明确接受"天勤单源 + 内部一致性"验收并书面豁免该项，再改判 PASSED。
+**Gate PASSED。进入下一阶段前置条件其余两项：策略规则冻结、Codex 关键审查。**
 
 ## 下一阶段 Gate（进入 CTA-V1 的前置条件）
 
-1. Phase 1.5 Gate = PASSED（真实数据验收通过）
-2. 策略规则冻结版本确认（客观化、机械化规则清单；主观概念需先数学化定义）
+1. Phase 1.5 Gate = PASSED ✅（2026-10-03，单源豁免）
+2. 策略规则冻结版本确认（客观化、机械化规则清单；主观概念需先数学化定义）← 进行中
 3. Codex 对验收框架与核心逻辑完成关键审查（稀缺资源，用在刀刃上）
 
 ---
 
-*最后更新：2026-10-03 · 真实验收 run #2：118 检查 98 PASS / 0 FAIL / 20 BLOCKED*
+*最后更新：2026-10-03 · Phase 1.5 Gate PASSED（单源豁免）；策略冻结进行中*
