@@ -1,43 +1,98 @@
 # Phase 1.5 — 中国期货历史数据小样本验收报告
 
+## 汇总
+
+- 检查总数：26；PASS 0 / FAIL 11 / BLOCKED 15
+- CRITICAL 级 FAIL：11
+
+> PASS = 测试没有发现问题；FAIL = 发现明确问题；BLOCKED = 因条件不足无法验证（缺凭证/缺依赖/缺日历/语义无法确认），不是"没问题"。
+
 ## 数据源与方式
 
-- **TqSdk / 天勤**：计划使用 `tqsdk.tools.DataDownloader` 拉取配置中的 1800 秒小样本；该能力需要天勤账户和专业版历史下载权限。
-- **Tushare Pro**：计划使用 `fut_mapping`、`fut_trade_cal` 和 `ft_mins(freq=30min)`；分钟、映射和交易日历接口均可能需要相应权限/积分。
+- **TqSdk / 天勤**：`tqsdk.tools.DataDownloader`，1800 秒、临时 CSV；需专业版历史下载权限与天勤账户。
+- **Tushare Pro**：`fut_mapping`、`fut_trade_cal`、`ft_mins(freq=30min)`；分钟与映射接口可能要求独立权限/积分。
+- 本脚本只读取配置中的 5 个短窗口及 2024-01-02 至 2024-03-29 的日度主力映射；不保存原始行情、不插值。
 
 ## 本次运行范围与实际取数
 
-当前工作区没有 Python 运行时，且未配置 `TQ_USER` / `TQ_PASSWORD`（或 `TQSDK_USER` / `TQSDK_PASSWORD`）及 `TUSHARE_TOKEN`。因此本次未调用任何外部行情 API、未下载任何市场数据，也没有伪造测试结果。
+| 来源 | 标准化 bar 数 | 说明 |
+|---|---|---|
+| tqsdk | 0 | 未取得数据 |
+| tushare | 0 | 未取得数据 |
 
-待脚本在具备凭证与依赖的环境执行后，测试范围为 RB、AU、M 的普通日盘、普通夜盘、AU 跨午夜（周五交易日）、国庆长假前后，以及 2024-01-02 至 2024-03-29 的小型主力映射窗口。
+配置窗口：normal_day (2024-05-08 08:45:00 ~ 2024-05-08 15:15:00); ordinary_night (2024-05-08 20:45:00 ~ 2024-05-08 23:15:00); cross_midnight_friday (2024-05-09 20:45:00 ~ 2024-05-10 03:00:00); holiday_before (2024-09-26 20:45:00 ~ 2024-09-27 03:00:00); holiday_after (2024-10-08 08:45:00 ~ 2024-10-08 15:15:00)
 
-## 30分钟 bar、OI 与夜盘归属
+## 检查明细
 
-未实测。脚本会建立 `bar_timestamp`、`trade_date`、`calendar_date`：晚盘（>=20:00）归属下一实际交易日，跨午夜早盘归属自然日对应交易日；交易日从 `fut_trade_cal` 取得，绝不把 `datetime` 的自然日期直接当交易日。
+| 检查 | 类别 | 状态 | 严重度 | 结果 |
+|---|---|---|---|---|
+| tushare/connect | connect | BLOCKED | CRITICAL | 缺 Tushare 凭证：请设置 TUSHARE_TOKEN |
+| tushare/RB/mapping | mapping | BLOCKED | IMPORTANT | Cannot build historical actual-contract mapping without Tushare |
+| tushare/AU/mapping | mapping | BLOCKED | IMPORTANT | Cannot build historical actual-contract mapping without Tushare |
+| tushare/M/mapping | mapping | BLOCKED | IMPORTANT | Cannot build historical actual-contract mapping without Tushare |
+| sample/RB/normal_day | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.rb for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/RB/normal_day | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/RB/ordinary_night | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.rb for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/RB/ordinary_night | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/RB/holiday_after | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.rb for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/RB/holiday_after | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/AU/normal_day | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/AU/normal_day | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/AU/ordinary_night | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/AU/ordinary_night | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/AU/cross_midnight_friday | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/AU/cross_midnight_friday | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/AU/holiday_before | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/AU/holiday_before | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/AU/holiday_after | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/AU/holiday_after | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/M/normal_day | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@DCE.m for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/M/normal_day | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/M/ordinary_night | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@DCE.m for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/M/ordinary_night | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
+| sample/M/holiday_after | mapping | BLOCKED | IMPORTANT | No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@DCE.m for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED. |
+| tqsdk/M/holiday_after | connect | FAIL | CRITICAL | Exception: 您的账户不支持下载历史数据功能，需要购买后才能使用。升级网址：https://www.shinnytech.com/tqsdk-buy/ |
 
 ## 换月验证
 
-未实测。脚本仅使用指定历史日期范围内的 `fut_mapping` 返回值建立 `trade_date | continuous_symbol | actual_contract` 表，并在相邻交易日实际合约变化时记录切换前后两行；不会用当前主力合约回填历史。
+### RB
+未取得可验证的历史主力映射；不能以当前主力合约回填。
+
+### AU
+未取得可验证的历史主力映射；不能以当前主力合约回填。
+
+### M
+未取得可验证的历史主力映射；不能以当前主力合约回填。
 
 ## 两源交叉验证
 
-未实测。计划按相同实际月合约、标准化 30 分钟时间戳比较 OHLC、volume 与收盘 OI，统计完全相同、微小差异、明显差异和缺失。
+比较键为同一实际月合约与标准化后的 30 分钟时间戳；比较 OHLC、volume、TqSdk `close_oi` 与 Tushare `oi`。Tushare 无原生 `open_oi`，未派生。
 
-Tushare `ft_mins` 的文档字段只有 `oi`，没有原生 `open_oi`；脚本不会用前一根 OI 补造。因此 Tushare 的严格八字段验收会如实失败，即便其余字段可用于交叉比较。
+| 样本 | 完全相同 | 微小差异 | 明显差异 | 缺失 |
+|---|---|---|---|---|
+| 无（至少一源未实际返回样本） | 0 | 0 | 0 | 0 |
 
-## 已发现问题
+差异可能来自时间戳语义（bar 起点/终点）、供应商聚合规则、修订时点、会话划分或数据权限；本报告不自行认定原因。
 
-- 本机缺少 Python 运行时和两源凭证，真实小样本验收尚未启动。
-- Tushare 30 分钟接口缺少原生 `open_oi`，限制其作为完整 OI 字段备用源。
+## 尚未验证的问题（BLOCKED 明细）
 
-## 尚未验证的问题
-
-- 各品种 30 分钟时间戳是 bar 起点还是终点。
-- AU 跨午夜、长假前后和周五交易日的真实夜盘归属。
-- 天勤连续主力与实际月合约的历史换月一致性。
-- 两源之间的实际字段差异分布。
+- `tushare/connect` [CRITICAL]：缺 Tushare 凭证：请设置 TUSHARE_TOKEN
+- `tushare/RB/mapping` [IMPORTANT]：Cannot build historical actual-contract mapping without Tushare
+- `tushare/AU/mapping` [IMPORTANT]：Cannot build historical actual-contract mapping without Tushare
+- `tushare/M/mapping` [IMPORTANT]：Cannot build historical actual-contract mapping without Tushare
+- `sample/RB/normal_day` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.rb for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/RB/ordinary_night` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.rb for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/RB/holiday_after` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.rb for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/AU/normal_day` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/AU/ordinary_night` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/AU/cross_midnight_friday` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/AU/holiday_before` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/AU/holiday_after` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@SHFE.au for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/M/normal_day` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@DCE.m for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/M/ordinary_night` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@DCE.m for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
+- `sample/M/holiday_after` [IMPORTANT]：No historical actual-contract mapping (Tushare unavailable); falling back to TqSdk continuous contract KQ.m@DCE.m for field/OHLC/OI validation only. Rollover and dual-source comparison stay BLOCKED.
 
 ## 适用性判断
 
-- **天勤作为主数据源**：尚未实测，当前不能判定满足研究要求。
-- **Tushare作为备用/校验源**：尚未实测，当前不能判定满足交叉验证要求；即使可用，其原生 `open_oi` 缺失仍是明确限制。
+- **天勤作为主数据源**：未实测，当前不能判定满足研究要求。
+- **Tushare作为备用/校验源**：未实测，当前不能判定满足交叉验证要求。

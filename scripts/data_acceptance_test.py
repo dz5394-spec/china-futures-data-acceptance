@@ -115,7 +115,23 @@ def main() -> int:
             else:
                 trade_day = start.strftime("%Y%m%d")
             actual = mapping_contract(mapping, trade_day)
-            if not actual:
+            # 有限验收降级：无 Tushare 主力映射时，用 TqSdk 连续合约只验证
+            # 字段/OHLC/OI/时间语义；换月映射与双源比较保持 BLOCKED。
+            tq_contract: str | None = None
+            if actual:
+                tq_contract = source_contract_to_tq(actual)
+            elif "tqsdk" in adapters:
+                tq_contract = product["tq_continuous"]
+                results.append(CheckResult(
+                    f"sample/{symbol}/{wid}", Category.MAPPING, Status.BLOCKED,
+                    Severity.IMPORTANT,
+                    "No historical actual-contract mapping (Tushare unavailable); "
+                    f"falling back to TqSdk continuous contract {tq_contract} for "
+                    "field/OHLC/OI validation only. Rollover and dual-source "
+                    "comparison stay BLOCKED.",
+                    {"window": wid, "trade_day": trade_day,
+                     "fallback_contract": tq_contract}))
+            if actual is None and tq_contract is None:
                 results.append(CheckResult(
                     f"sample/{symbol}/{wid}", Category.MAPPING, Status.BLOCKED,
                     Severity.IMPORTANT,
@@ -125,8 +141,14 @@ def main() -> int:
 
             bars_by_source: dict[str, list] = {}
             for name, adapter in adapters.items():
-                contract = (source_contract_to_tq(actual) if name == "tqsdk"
-                            else actual)
+                if name == "tqsdk":
+                    contract = tq_contract
+                    label = actual or tq_contract
+                else:
+                    if not actual:
+                        continue
+                    contract = actual
+                    label = actual
                 try:
                     rows = adapter.fetch_bars(contract, start, end)
                 except Exception as exc:  # noqa: BLE001 —— 取数异常必须可见
@@ -135,7 +157,7 @@ def main() -> int:
                         Severity.CRITICAL, f"{type(exc).__name__}: {exc}",
                         {"window": wid}))
                     continue
-                bars = normalize_bars(name, rows, actual)
+                bars = normalize_bars(name, rows, label)
                 annotate_trade_dates(bars, calendar, night_start)
                 bars_by_source[name] = bars
                 fetched[name] += len(bars)
