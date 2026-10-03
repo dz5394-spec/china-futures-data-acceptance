@@ -14,7 +14,9 @@
     "add_capital_amount": 1000000,
     "add_capital_trigger": 600000,
     "annual_base": 1000000,
-    "per_product_margin": 200000
+    "per_product_margin": 200000,
+    "max_concurrent": 5,
+    "_max_concurrent_note": "100万/20万=5个并发上限（全品种回测假设，V1）"
   },
   "contracts": {
     "AU": {

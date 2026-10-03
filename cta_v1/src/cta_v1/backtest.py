@@ -82,13 +82,38 @@ def _prepare_product(product: str, cfg: dict, tq_auth: dict) -> pd.DataFrame:
     return bars
 
 
+def load_universe(path: str | Path) -> dict:
+    """加载全品种 universe.json，返回 {product: spec}（跳过 _ 开头的元信息）。"""
+    uni = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {p: s for p, s in uni.items()
+            if not p.startswith("_") and s.get("_spec_verified")}
+
+
 def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_PATH,
-                  tq_auth: dict | None = None) -> dict:
-    """组合回测。返回 {trades, equity, summary, halt_events}。"""
+                  tq_auth: dict | None = None,
+                  universe_path: str | Path | None = None) -> dict:
+    """组合回测。返回 {trades, equity, summary, halt_events}。
+
+    universe_path 传入时：全品种模式，从 universe.json 取品种清单与合约规格，
+    并执行 F2.3（同板块≤2）与资金上限（并发持仓≤5，100万/20万）。
+    """
     cfg = load_config(cfg_path)
     tq_auth = tq_auth or {}
+    if products is None and universe_path is not None:
+        uspec = load_universe(universe_path)
+        products = list(uspec)
+        for p, s in uspec.items():
+            cfg["contracts"][p] = {
+                "multiplier": s["multiplier"], "tick": s["tick"],
+                "margin_rate": s["margin_rate"], "commission": s["commission"],
+            }
+            cfg["universe"]["sectors"][p] = s["sector"]
+            cfg["tq_continuous"][p] = s["tq"]
     products = products or cfg["products"]
     contracts, risk = cfg["contracts"], cfg["risk"]
+    sectors = cfg["universe"]["sectors"]
+    max_per_sector = cfg["universe"]["max_per_sector"]
+    max_concurrent = cfg["capital"].get("max_concurrent", 5)
     bt = cfg["backtest"]
     sig_start = pd.Timestamp(bt["signal_start"])
     slip = {p: contracts[p]["tick"] * cfg["execution"]["slippage_ticks"] for p in products}
@@ -150,16 +175,24 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
         # 开仓执行（上一根收盘信号 → 本根开盘）
         if pending[p] is not None and positions[p] is None and not ddc.halted:
             d = pending[p]["direction"]
-            entry_px = o + (s if d == 1 else -s)
-            lots = position_lots(p, entry_px, contracts)
-            if lots > 0:
-                lv = trade_levels(d, entry_px, lots, p, contracts, risk)
-                pos = Position(p, d, entry_px, lots, lv)
-                pos.entry_time = pending[p]["signal_time"]
-                pos.entry_regime = pending[p]["regime"]
-                pos.entry_trend = pending[p]["trend"]
-                positions[p] = pos
-            pending[p] = None
+            # F2.3 同板块≤2；资金上限：并发持仓≤max_concurrent
+            sec = sectors.get(p)
+            n_sec = sum(1 for q, ps in positions.items()
+                        if ps is not None and sectors.get(q) == sec)
+            n_open = sum(1 for ps in positions.values() if ps is not None)
+            if n_sec >= max_per_sector or n_open >= max_concurrent:
+                pending[p] = None  # 条件不满足，信号作废
+            else:
+                entry_px = o + (s if d == 1 else -s)
+                lots = position_lots(p, entry_px, contracts)
+                if lots > 0:
+                    lv = trade_levels(d, entry_px, lots, p, contracts, risk)
+                    pos = Position(p, d, entry_px, lots, lv)
+                    pos.entry_time = pending[p]["signal_time"]
+                    pos.entry_regime = pending[p]["regime"]
+                    pos.entry_trend = pending[p]["trend"]
+                    positions[p] = pos
+                pending[p] = None
 
         # 持仓风控
         pos = positions[p]

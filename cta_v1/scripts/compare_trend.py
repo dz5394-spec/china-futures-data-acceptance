@@ -26,6 +26,7 @@ NAMES = {
 
 def main() -> None:
     base = load_config()
+    uni_path = Path(__file__).resolve().parents[1] / "config" / "universe.json"
     rows: list[dict] = []
     combos = [("none", "-")]
     combos += [(m, b) for m in METHODS[1:] for b in BEHAVIORS]
@@ -40,7 +41,7 @@ def main() -> None:
         label = NAMES[method] if behavior == "-" else f"{NAMES[method]}+{NAMES[behavior]}"
         print(f"=== {label} ===", flush=True)
         try:
-            res = run_portfolio(cfg_path=tmp)
+            res = run_portfolio(cfg_path=tmp, universe_path=str(uni_path))
         finally:
             Path(tmp).unlink(missing_ok=True)
         s = res["summary"]

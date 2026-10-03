@@ -1,0 +1,669 @@
+{
+  "cu": {
+    "tq": "KQ.m@SHFE.cu",
+    "exchange": "SHFE",
+    "sector": "有色",
+    "multiplier": 5,
+    "tick": 10,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "al": {
+    "tq": "KQ.m@SHFE.al",
+    "exchange": "SHFE",
+    "sector": "有色",
+    "multiplier": 5,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "zn": {
+    "tq": "KQ.m@SHFE.zn",
+    "exchange": "SHFE",
+    "sector": "有色",
+    "multiplier": 5,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "pb": {
+    "tq": "KQ.m@SHFE.pb",
+    "exchange": "SHFE",
+    "sector": "有色",
+    "multiplier": 5,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "ni": {
+    "tq": "KQ.m@SHFE.ni",
+    "exchange": "SHFE",
+    "sector": "有色",
+    "multiplier": 1,
+    "tick": 10,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "sn": {
+    "tq": "KQ.m@SHFE.sn",
+    "exchange": "SHFE",
+    "sector": "有色",
+    "multiplier": 1,
+    "tick": 10,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "ss": {
+    "tq": "KQ.m@SHFE.ss",
+    "exchange": "SHFE",
+    "sector": "有色",
+    "multiplier": 5,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "au": {
+    "tq": "KQ.m@SHFE.au",
+    "exchange": "SHFE",
+    "sector": "贵金属",
+    "multiplier": 1000,
+    "tick": 0.02,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "ag": {
+    "tq": "KQ.m@SHFE.ag",
+    "exchange": "SHFE",
+    "sector": "贵金属",
+    "multiplier": 15,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "rb": {
+    "tq": "KQ.m@SHFE.rb",
+    "exchange": "SHFE",
+    "sector": "黑色",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "hc": {
+    "tq": "KQ.m@SHFE.hc",
+    "exchange": "SHFE",
+    "sector": "黑色",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "fu": {
+    "tq": "KQ.m@SHFE.fu",
+    "exchange": "SHFE",
+    "sector": "能源",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "bu": {
+    "tq": "KQ.m@SHFE.bu",
+    "exchange": "SHFE",
+    "sector": "能源",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "ru": {
+    "tq": "KQ.m@SHFE.ru",
+    "exchange": "SHFE",
+    "sector": "化工",
+    "multiplier": 10,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "sp": {
+    "tq": "KQ.m@SHFE.sp",
+    "exchange": "SHFE",
+    "sector": "化工",
+    "multiplier": 10,
+    "tick": 2,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "i": {
+    "tq": "KQ.m@DCE.i",
+    "exchange": "DCE",
+    "sector": "黑色",
+    "multiplier": 100,
+    "tick": 0.5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "j": {
+    "tq": "KQ.m@DCE.j",
+    "exchange": "DCE",
+    "sector": "黑色",
+    "multiplier": 100,
+    "tick": 0.5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "jm": {
+    "tq": "KQ.m@DCE.jm",
+    "exchange": "DCE",
+    "sector": "黑色",
+    "multiplier": 60,
+    "tick": 0.5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "m": {
+    "tq": "KQ.m@DCE.m",
+    "exchange": "DCE",
+    "sector": "油脂油料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "y": {
+    "tq": "KQ.m@DCE.y",
+    "exchange": "DCE",
+    "sector": "油脂油料",
+    "multiplier": 10,
+    "tick": 2,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "p": {
+    "tq": "KQ.m@DCE.p",
+    "exchange": "DCE",
+    "sector": "油脂油料",
+    "multiplier": 10,
+    "tick": 2,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "a": {
+    "tq": "KQ.m@DCE.a",
+    "exchange": "DCE",
+    "sector": "油脂油料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "b": {
+    "tq": "KQ.m@DCE.b",
+    "exchange": "DCE",
+    "sector": "油脂油料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "c": {
+    "tq": "KQ.m@DCE.c",
+    "exchange": "DCE",
+    "sector": "饲料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "cs": {
+    "tq": "KQ.m@DCE.cs",
+    "exchange": "DCE",
+    "sector": "饲料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "jd": {
+    "tq": "KQ.m@DCE.jd",
+    "exchange": "DCE",
+    "sector": "饲料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "lh": {
+    "tq": "KQ.m@DCE.lh",
+    "exchange": "DCE",
+    "sector": "饲料",
+    "multiplier": 16,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "v": {
+    "tq": "KQ.m@DCE.v",
+    "exchange": "DCE",
+    "sector": "化工",
+    "multiplier": 5,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "pp": {
+    "tq": "KQ.m@DCE.pp",
+    "exchange": "DCE",
+    "sector": "化工",
+    "multiplier": 5,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "l": {
+    "tq": "KQ.m@DCE.l",
+    "exchange": "DCE",
+    "sector": "化工",
+    "multiplier": 5,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "pg": {
+    "tq": "KQ.m@DCE.pg",
+    "exchange": "DCE",
+    "sector": "能源",
+    "multiplier": 20,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "eb": {
+    "tq": "KQ.m@DCE.eb",
+    "exchange": "DCE",
+    "sector": "化工",
+    "multiplier": 5,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "eg": {
+    "tq": "KQ.m@DCE.eg",
+    "exchange": "DCE",
+    "sector": "化工",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "CF": {
+    "tq": "KQ.m@CZCE.CF",
+    "exchange": "CZCE",
+    "sector": "软商品",
+    "multiplier": 5,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "SR": {
+    "tq": "KQ.m@CZCE.SR",
+    "exchange": "CZCE",
+    "sector": "软商品",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "CY": {
+    "tq": "KQ.m@CZCE.CY",
+    "exchange": "CZCE",
+    "sector": "软商品",
+    "multiplier": 5,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "MA": {
+    "tq": "KQ.m@CZCE.MA",
+    "exchange": "CZCE",
+    "sector": "化工",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "TA": {
+    "tq": "KQ.m@CZCE.TA",
+    "exchange": "CZCE",
+    "sector": "化工",
+    "multiplier": 5,
+    "tick": 2,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "FG": {
+    "tq": "KQ.m@CZCE.FG",
+    "exchange": "CZCE",
+    "sector": "化工",
+    "multiplier": 20,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "SA": {
+    "tq": "KQ.m@CZCE.SA",
+    "exchange": "CZCE",
+    "sector": "化工",
+    "multiplier": 20,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "PF": {
+    "tq": "KQ.m@CZCE.PF",
+    "exchange": "CZCE",
+    "sector": "化工",
+    "multiplier": 5,
+    "tick": 2,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "RM": {
+    "tq": "KQ.m@CZCE.RM",
+    "exchange": "CZCE",
+    "sector": "油脂油料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "OI": {
+    "tq": "KQ.m@CZCE.OI",
+    "exchange": "CZCE",
+    "sector": "油脂油料",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "SF": {
+    "tq": "KQ.m@CZCE.SF",
+    "exchange": "CZCE",
+    "sector": "黑色",
+    "multiplier": 5,
+    "tick": 2,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "SM": {
+    "tq": "KQ.m@CZCE.SM",
+    "exchange": "CZCE",
+    "sector": "黑色",
+    "multiplier": 5,
+    "tick": 2,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "sc": {
+    "tq": "KQ.m@INE.sc",
+    "exchange": "INE",
+    "sector": "能源",
+    "multiplier": 1000,
+    "tick": 0.1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "lu": {
+    "tq": "KQ.m@INE.lu",
+    "exchange": "INE",
+    "sector": "能源",
+    "multiplier": 10,
+    "tick": 1,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "bc": {
+    "tq": "KQ.m@INE.bc",
+    "exchange": "INE",
+    "sector": "有色",
+    "multiplier": 5,
+    "tick": 10,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "nr": {
+    "tq": "KQ.m@INE.nr",
+    "exchange": "INE",
+    "sector": "能源",
+    "multiplier": 10,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "si": {
+    "tq": "KQ.m@GFEX.si",
+    "exchange": "GFEX",
+    "sector": "黑色",
+    "multiplier": 5,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "ps": {
+    "tq": "KQ.m@GFEX.ps",
+    "exchange": "GFEX",
+    "sector": "化工",
+    "multiplier": 3,
+    "tick": 5,
+    "margin_rate": 0.1,
+    "commission": {
+      "type": "per_lot",
+      "value": 10.0
+    },
+    "_spec_verified": true
+  },
+  "_meta": {
+    "count": 51,
+    "note": "multiplier/tick 据交易所公开合约资料整理（jd/lh/pg/ps 已网页核验）；margin_rate=10%、commission=10元/手为V1假设待核验"
+  }
+}
