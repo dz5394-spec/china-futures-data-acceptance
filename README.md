@@ -14,3 +14,14 @@ python scripts/data_acceptance_test.py
 ```
 
 结果写入 `reports/data_acceptance_report.md`。脚本只拉取配置内的小窗口，不保存原始行情，也不会插值补全。
+
+## 测试
+
+单元测试只用 synthetic fixtures（不联网、不需要行情凭证），验证框架本身的逻辑：
+
+```powershell
+python -m pip install -r scripts/requirements-data-acceptance.txt
+python -m pytest tests/ -q
+```
+
+ synthetic 数据只能测程序逻辑，不能当作真实数据验收结果。
