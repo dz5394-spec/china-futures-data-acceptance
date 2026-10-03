@@ -217,6 +217,9 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
         # 权益与熔断检查（每个事件后）
         equity = base + realized + sum(unrealized.values())
         if ts >= sig_start:
+            # F1.8 跨年恢复：熔断年份已过则解除熔断（审计修复 2026-10-03）
+            if ddc.halted and ddc.halt_year is not None and ts.year > ddc.halt_year:
+                ddc.annual_reset(equity)
             if ddc.update(equity, ts):
                 for q in products:
                     if positions[q] is not None:
