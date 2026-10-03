@@ -144,5 +144,26 @@
       "RB": "黑色"
     }
   },
-  "version": "1.0"
+  "version": "1.0",
+  "trend": {
+    "method": "kaufman_er",
+    "er_period": 30,
+    "er_enter": 0.35,
+    "er_exit": 0.25,
+    "confirm_bars": 3,
+    "direction_ma": 60,
+    "limit_day_threshold": 0.07,
+    "behavior": "strict",
+    "_behavior_options": {
+      "with_trend_only": "A 趋势市只做顺势",
+      "halt": "B 趋势市观望",
+      "strict": "C 趋势市加严（形态+均线+量价）"
+    },
+    "_note": "F4.5 Deyun 2026-10-03 决策：ER + C；后续回测对比 ER/ADX/MA × A/B/C"
+  },
+  "drawdown": {
+    "max_drawdown": 0.3,
+    "action": "halt_year",
+    "_note": "F1.8 Deyun 2026-10-03 决策：整体权益从峰值回撤≥30% → 平掉全部持仓，当年停止开仓，次年按F1.1重置后恢复"
+  }
 }

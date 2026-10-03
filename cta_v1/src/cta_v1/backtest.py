@@ -1,12 +1,15 @@
-"""事件驱动回测引擎（30 分钟 bar）。
+"""组合级事件驱动回测引擎。
 
+- 账户：100 万共用（F1.1），RB/AU/M 各最多持仓一笔（F1.3）
 - 信号在 bar 收盘计算；下一根 bar 开盘市价开仓（+滑点）
-- 同品种同时只持一笔（F1.3）
-- 持仓风控走 portfolio.Position（比例制止损/保本/止盈）
+- F1.8 回撤熔断：整体权益从峰值回撤 ≥30% → 下一开盘平掉全部持仓，当年停止开仓
+- F1.2：权益 < 60 万 → 注资 100 万（峰值同步上调）
+- 每笔交易记录入场时的 regime/trend，供后续 A/B/C 与 ER/ADX/MA 对比
 - 回测假设见 cta_v1/README.md
 """
 from __future__ import annotations
 
+import heapq
 import json
 from datetime import datetime
 from pathlib import Path
@@ -14,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 from .portfolio import Position, commission, position_lots, trade_levels
-from .regime import compute_regime
+from .regime import compute_regime, compute_trend
 from .signals import generate_signals
 from .tq import load_bars
 
@@ -26,78 +29,178 @@ def load_config(path: str | Path = CFG_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _slippage(product: str, contracts: dict, ticks: int) -> float:
-    return contracts[product]["tick"] * ticks
+class DrawdownControl:
+    """F1.8 整体回撤熔断。"""
+
+    def __init__(self, max_dd: float):
+        self.max_dd = max_dd
+        self.peak = 0.0
+        self.halted = False
+        self.halt_year: int | None = None
+        self.events: list[dict] = []
+
+    def update(self, equity: float, when: pd.Timestamp) -> bool:
+        """返回 True 表示本轮触发熔断。次年恢复需显式调用 annual_reset。"""
+        if equity > self.peak:
+            self.peak = equity
+        if not self.halted and self.peak > 0 and \
+                (self.peak - equity) / self.peak >= self.max_dd:
+            self.halted = True
+            self.halt_year = when.year
+            self.events.append({"time": when, "equity": equity, "peak": self.peak})
+            return True
+        return False
+
+    def on_deposit(self, amount: float):
+        self.peak += amount
+
+    def annual_reset(self, equity: float):
+        """F1.1 年度结算后调用：峰值重置，熔断解除。"""
+        self.peak = equity
+        self.halted = False
+        self.halt_year = None
 
 
-def backtest_product(product: str, cfg: dict, tq_auth: dict | None = None) -> dict:
-    """单品种回测，返回 {trades, equity, summary}。"""
-    contracts, risk = cfg["contracts"], cfg["risk"]
+def _prepare_product(product: str, cfg: dict, tq_auth: dict) -> pd.DataFrame:
     tq_symbol = cfg["tq_continuous"][product]
     bt = cfg["backtest"]
     start = datetime.fromisoformat(bt["data_start"])
     end = datetime.fromisoformat(bt["data_end"])
-    sig_start = pd.Timestamp(bt["signal_start"])
-
-    bars = load_bars(product, tq_symbol, start, end, 1800,
-                     **(tq_auth or {}))
-    daily = load_bars(product, tq_symbol, start, end, 86400,
-                      **(tq_auth or {}))
+    bars = load_bars(product, tq_symbol, start, end, 1800, **tq_auth)
+    daily = load_bars(product, tq_symbol, start, end, 86400, **tq_auth)
     regime = compute_regime(daily, cfg["regime"]["lookback_trading_days"],
                             cfg["regime"]["trend_threshold"],
                             cfg["regime"]["proximity_fraction"]).shift(1)
-
-    sig = generate_signals(bars, regime, product, cfg)
+    trend = compute_trend(daily, cfg).shift(1)
+    sig = generate_signals(bars, regime, product, cfg, trend=trend)
     bars = bars.copy()
     bars["signal"] = sig["signal"].to_numpy()
     bars["reason"] = sig["reason"].to_numpy()
+    dates = pd.to_datetime(bars["datetime"]).dt.date
+    bars["regime"] = dates.map(dict(zip(regime.index, regime.values))).fillna("mid")
+    bars["trend"] = dates.map(dict(zip(trend.index, trend.values))).fillna("range")
+    return bars
 
-    slip = _slippage(product, contracts, cfg["execution"]["slippage_ticks"])
+
+def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_PATH,
+                  tq_auth: dict | None = None) -> dict:
+    """组合回测。返回 {trades, equity, summary, halt_events}。"""
+    cfg = load_config(cfg_path)
+    tq_auth = tq_auth or {}
+    products = products or cfg["products"]
+    contracts, risk = cfg["contracts"], cfg["risk"]
+    bt = cfg["backtest"]
+    sig_start = pd.Timestamp(bt["signal_start"])
+    slip = {p: contracts[p]["tick"] * cfg["execution"]["slippage_ticks"] for p in products}
+
+    data = {p: _prepare_product(p, cfg, tq_auth) for p in products}
+    # 合并时间线：(timestamp, product, idx)
+    heap: list[tuple] = []
+    for p in products:
+        df = data[p]
+        for i in df.index:
+            heapq.heappush(heap, (pd.Timestamp(df["datetime"].iloc[i]), p, int(i)))
+
+    base = cfg["capital"]["annual_base"]
+    equity = float(base)
+    realized = 0.0
+    positions: dict[str, Position | None] = {p: None for p in products}
+    pending: dict[str, dict | None] = {p: None for p in products}
+    unrealized: dict[str, float] = {p: 0.0 for p in products}
+    ddc = DrawdownControl(cfg["drawdown"]["max_drawdown"])
+    ddc.peak = equity
     trades: list[dict] = []
-    equity = cfg["capital"]["annual_base"]
     equity_curve: list[tuple] = []
-    pos: Position | None = None
-    pending: dict | None = None  # {"direction", "signal_time", "reason"}
+    halt_closing: dict[str, bool] = {p: False for p in products}
+    last_date: pd.Timestamp | None = None
 
-    for i in range(len(bars)):
-        row = bars.iloc[i]
-        ts = pd.Timestamp(row["datetime"])
-        # 1) 执行上一根收盘产生的待开仓（本根开盘价）
-        if pending is not None:
-            entry_px = float(row["open"]) + (slip if pending["direction"] == 1 else -slip)
-            lots = position_lots(product, entry_px, contracts)
+    def close_position(p: str, px: float, ts: pd.Timestamp, reason: str):
+        nonlocal equity, realized
+        pos = positions[p]
+        assert pos is not None
+        pnl = pos.pnl(px, contracts)
+        fee = 2 * commission(p, pos.lots, pos.entry, contracts)
+        net = pnl - fee
+        realized += net
+        equity = base + realized + sum(unrealized.values())
+        trades.append({
+            "product": p, "direction": pos.direction,
+            "entry_time": pos.entry_time, "entry": pos.entry,
+            "exit_time": ts, "exit": px, "reason": reason,
+            "lots": pos.lots, "margin": pos.levels["margin"],
+            "regime": pos.entry_regime, "trend": pos.entry_trend,
+            "pnl": net, "equity": equity,
+        })
+        positions[p] = None
+        unrealized[p] = 0.0
+
+    while heap:
+        ts, p, i = heapq.heappop(heap)
+        row = data[p].iloc[i]
+        o, h, lo, c = (float(row[k]) for k in ("open", "high", "low", "close"))
+        s = slip[p]
+
+        # 熔断平仓（下一根开盘）
+        if halt_closing[p] and positions[p] is not None:
+            d = positions[p].direction
+            close_position(p, o + (s if d == -1 else -s), ts, "drawdown_halt")
+            halt_closing[p] = False
+            continue
+
+        # 开仓执行（上一根收盘信号 → 本根开盘）
+        if pending[p] is not None and positions[p] is None and not ddc.halted:
+            d = pending[p]["direction"]
+            entry_px = o + (s if d == 1 else -s)
+            lots = position_lots(p, entry_px, contracts)
             if lots > 0:
-                lv = trade_levels(pending["direction"], entry_px, lots, product,
-                                  contracts, risk)
-                pos = Position(product, pending["direction"], entry_px, lots, lv)
-                pos.entry_time = pending["signal_time"]
-            pending = None
-        # 2) 持仓风控
+                lv = trade_levels(d, entry_px, lots, p, contracts, risk)
+                pos = Position(p, d, entry_px, lots, lv)
+                pos.entry_time = pending[p]["signal_time"]
+                pos.entry_regime = pending[p]["regime"]
+                pos.entry_trend = pending[p]["trend"]
+                positions[p] = pos
+            pending[p] = None
+
+        # 持仓风控
+        pos = positions[p]
         if pos is not None:
-            out = pos.update({"high": float(row["high"]), "low": float(row["low"])},
-                             slippage=slip)
+            out = pos.update({"high": h, "low": lo}, slippage=s)
+            # 更新浮动盈亏
+            unrealized[p] = pos.pnl(c, contracts)
             if out is not None:
-                pnl = pos.pnl(out["price"], contracts)
-                fee = 2 * commission(product, pos.lots, entry_px, contracts)
-                equity += pnl - fee
-                trades.append({
-                    "product": product, "direction": pos.direction,
-                    "entry_time": pos.entry_time, "entry": pos.entry,
-                    "exit_time": ts, "exit": out["price"], "reason": out["reason"],
-                    "lots": pos.lots, "margin": pos.levels["margin"],
-                    "pnl": pnl - fee, "equity": equity,
-                })
-                pos = None
-        # 3) 信号（仅信号期、无持仓时）
-        if ts >= sig_start and pos is None and pending is None and int(row["signal"]) != 0:
-            pending = {"direction": int(row["signal"]), "signal_time": ts,
-                       "reason": row["reason"]}
+                close_position(p, out["price"], ts, out["reason"])
+        else:
+            unrealized[p] = 0.0
+
+        # 信号（仅信号期、无持仓、未熔断）
+        if ts >= sig_start and positions[p] is None and pending[p] is None \
+                and not ddc.halted and int(row["signal"]) != 0:
+            pending[p] = {"direction": int(row["signal"]), "signal_time": ts,
+                          "reason": row["reason"], "regime": row["regime"],
+                          "trend": row["trend"]}
+
+        # 权益与熔断检查（每个事件后）
+        equity = base + realized + sum(unrealized.values())
         if ts >= sig_start:
-            equity_curve.append((ts, equity))
+            if ddc.update(equity, ts):
+                for q in products:
+                    if positions[q] is not None:
+                        halt_closing[q] = True
+                    pending[q] = None
+            # F1.2 年中加金
+            if equity < cfg["capital"]["add_capital_trigger"]:
+                equity += cfg["capital"]["add_capital_amount"]
+                base += cfg["capital"]["add_capital_amount"]
+                ddc.on_deposit(cfg["capital"]["add_capital_amount"])
+            if last_date is None or ts.date() != last_date.date():
+                equity_curve.append((ts, equity))
+                last_date = ts
 
     trade_df = pd.DataFrame(trades)
     eq = pd.DataFrame(equity_curve, columns=["datetime", "equity"]).set_index("datetime")
-    return {"trades": trade_df, "equity": eq, "summary": _summarize(trade_df, eq, cfg)}
+    return {"trades": trade_df, "equity": eq,
+            "summary": _summarize(trade_df, eq, cfg),
+            "halt_events": ddc.events}
 
 
 def _summarize(trades: pd.DataFrame, eq: pd.DataFrame, cfg: dict) -> dict:
@@ -110,7 +213,7 @@ def _summarize(trades: pd.DataFrame, eq: pd.DataFrame, cfg: dict) -> dict:
     gross_loss = float(-trades[trades["pnl"] <= 0]["pnl"].sum())
     roll_max = eq["equity"].cummax()
     mdd = float((eq["equity"] - roll_max).min())
-    return {
+    out = {
         "trades": len(trades),
         "net_pnl": round(net, 2),
         "return": round(net / base, 4),
@@ -119,14 +222,14 @@ def _summarize(trades: pd.DataFrame, eq: pd.DataFrame, cfg: dict) -> dict:
         "max_drawdown": round(mdd, 2),
         "avg_pnl": round(net / len(trades), 2),
         "by_reason": trades.groupby("reason")["pnl"].agg(["count", "sum"]).round(2).to_dict(),
+        "by_regime": trades.groupby("regime")["pnl"].agg(["count", "sum"]).round(2).to_dict(),
+        "by_trend": trades.groupby("trend")["pnl"].agg(["count", "sum"]).round(2).to_dict(),
+        "by_product": trades.groupby("product")["pnl"].agg(["count", "sum"]).round(2).to_dict(),
     }
+    return out
 
 
 def run(products: list[str] | None = None, cfg_path: str | Path = CFG_PATH,
         tq_auth: dict | None = None) -> dict:
-    """多品种回测（各品种独立资金线；组合汇总为合计）。"""
-    cfg = load_config(cfg_path)
-    out: dict = {}
-    for p in products or cfg["products"]:
-        out[p] = backtest_product(p, cfg, tq_auth)
-    return out
+    """多品种组合回测入口。"""
+    return run_portfolio(products, cfg_path, tq_auth)

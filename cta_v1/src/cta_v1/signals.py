@@ -70,45 +70,69 @@ def _barriers(entry: float, tp: float, df: pd.DataFrame, i: int, cfg: dict,
 
 
 def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
-                     cfg: dict) -> pd.DataFrame:
-    """主入口。regime: index=date 的 Series（调用方已 shift(1) 防未来函数）。
+                     cfg: dict, trend: pd.Series | None = None) -> pd.DataFrame:
+    """主入口。regime/trend: index=date 的 Series（调用方已 shift(1) 防未来函数）。
+
+    F4.5 趋势市行为（cfg["trend"]["behavior"]）：
+    - "with_trend_only" (A)：趋势市只做顺势方向，逆势信号跳过
+    - "halt" (B)：趋势市不产生信号
+    - "strict" (C)：趋势市开仓需 形态 AND 均线粘合 AND 量价配合，且方向一致
 
     返回 DataFrame["signal", "reason"]，index 与 bars 对齐。
     """
     df = add_features(bars, cfg)
     contracts, risk = cfg["contracts"], cfg["risk"]
+    behavior = cfg["trend"]["behavior"]
     mult = contracts[product]["multiplier"]
     signals = pd.Series(0, index=df.index, name="signal")
     reasons = pd.Series("", index=df.index, name="reason")
 
     dates = pd.to_datetime(df["datetime"]).dt.date
     regime_by_date = dict(zip(regime.index, regime.values))
+    trend_by_date = dict(zip(trend.index, trend.values)) if trend is not None else {}
     for i in range(len(df)):
         rg = regime_by_date.get(dates.iloc[i], "mid")
+        tr = trend_by_date.get(dates.iloc[i], "range")
+        in_trend = tr in ("up", "down")
+        # --- F4.5 趋势市行为 B：直接跳过 ---
+        if in_trend and behavior == "halt":
+            reasons.iloc[i] = "趋势市观望"
+            continue
         # --- 备选触发 ---
         pat = int(df["pattern_signal"].iloc[i])
         mv = bool(df["ma_bind"].iloc[i] and df["oi_surge"].iloc[i] and df["reversal"].iloc[i])
+        last_up = df["close"].iloc[i] > df["open"].iloc[i]
+        mv_dir = 1 if last_up else -1
         cands: list[tuple[int, str]] = []
-        if pat != 0:
-            cands.append((pat, f"形态:{df['pattern_name'].iloc[i]}"))
-        if mv and rg != "mid":
-            last_up = df["close"].iloc[i] > df["open"].iloc[i]
-            cands.append((1 if last_up else -1, "均线粘合+量价"))
+        if in_trend and behavior == "strict":
+            # C：形态 AND 均量价，且方向一致
+            if pat != 0 and mv and pat == mv_dir:
+                cands.append((pat, f"趋势加严:{df['pattern_name'].iloc[i]}"))
+            else:
+                reasons.iloc[i] = "趋势市条件不足"
+                continue
+        else:
+            if pat != 0:
+                cands.append((pat, f"形态:{df['pattern_name'].iloc[i]}"))
+            if mv and rg != "mid":
+                cands.append((mv_dir, "均线粘合+量价"))
         if not cands:
             continue
-        # --- 方向一致性 ---
+        # --- 方向一致性（F4）+ F4.5 行为 A：趋势市只做顺势 ---
         direction = 0
         src = ""
         for d, s in cands:
-            if rg == "high" and d == -1:
-                direction, src = d, s
-                break
-            if rg == "low" and d == 1:
-                direction, src = d, s
-                break
-            if rg == "mid" and pat != 0 and s.startswith("形态"):
-                direction, src = pat, s
-                break
+            if rg == "high" and d != -1:
+                continue
+            if rg == "low" and d != 1:
+                continue
+            if rg == "mid" and not s.startswith("形态") and not s.startswith("趋势加严"):
+                continue
+            if in_trend and behavior == "with_trend_only":
+                if (tr == "up" and d != 1) or (tr == "down" and d != -1):
+                    continue
+            direction, src = d, s
+            break
         if direction == 0:
             reasons.iloc[i] = "方向不一致"
             continue
