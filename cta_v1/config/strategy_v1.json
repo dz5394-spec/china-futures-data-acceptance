@@ -1,0 +1,148 @@
+{
+  "atr": {
+    "period": 14,
+    "smoothing": "wilder"
+  },
+  "backtest": {
+    "data_end": "2024-10-20",
+    "data_start": "2023-06-01",
+    "signal_end": "2024-10-20",
+    "signal_start": "2024-01-01"
+  },
+  "capital": {
+    "add_capital_amount": 1000000,
+    "add_capital_trigger": 600000,
+    "annual_base": 1000000,
+    "per_product_margin": 200000
+  },
+  "contracts": {
+    "AU": {
+      "commission": {
+        "type": "per_lot",
+        "value": 10.0
+      },
+      "margin_rate": 0.09,
+      "multiplier": 1000,
+      "tick": 0.02
+    },
+    "M": {
+      "commission": {
+        "type": "per_lot",
+        "value": 1.5
+      },
+      "margin_rate": 0.09,
+      "multiplier": 10,
+      "tick": 1.0
+    },
+    "RB": {
+      "commission": {
+        "type": "notional_ratio",
+        "value": 0.0001
+      },
+      "margin_rate": 0.1,
+      "multiplier": 10,
+      "tick": 1.0
+    },
+    "_note": "合约乘数/最小变动价位为交易所公开规则；保证金率与手续费为假设，待按实际期货公司调整"
+  },
+  "entry_filters": {
+    "ma_resistance": [
+      20,
+      60
+    ],
+    "sr_lookback_bars": 20,
+    "max_stop_ratio": 0.165
+  },
+  "exchanges": {
+    "AU": "SHFE",
+    "M": "DCE",
+    "RB": "SHFE"
+  },
+  "execution": {
+    "entry_on_next_open": true,
+    "same_bar_stop_takes_precedence": true,
+    "signal_on_bar_close": true,
+    "slippage_ticks": 1
+  },
+  "freeze_doc": "docs/STRATEGY_FREEZE_V1.md",
+  "intraday_filter": {
+    "atr_multiple": 1.0,
+    "bars": 3
+  },
+  "ma": {
+    "bind_2_threshold": 0.002,
+    "bind_3_threshold": 0.003,
+    "bind_min_bars": 3,
+    "periods": [
+      5,
+      10,
+      20,
+      40,
+      60
+    ]
+  },
+  "oi_surge": {
+    "lookback_bars": 10,
+    "multiple": 1.2,
+    "oi_source": "main_contract"
+  },
+  "patterns": {
+    "breakout_confirm": "close",
+    "v1_1": [
+      "ascending_triangle",
+      "descending_triangle",
+      "symmetrical_triangle",
+      "rounding_bottom",
+      "rounding_top"
+    ],
+    "v1_enabled": [
+      "head_shoulders_top",
+      "head_shoulders_bottom",
+      "double_top",
+      "double_bottom"
+    ]
+  },
+  "products": [
+    "RB",
+    "AU",
+    "M"
+  ],
+  "regime": {
+    "lookback_trading_days": 126,
+    "price": "daily_close",
+    "proximity_fraction": 0.333333,
+    "trend_threshold": 0.2
+  },
+  "reversal": {
+    "bars": 2
+  },
+  "risk": {
+    "stop_ratio": 0.11,
+    "breakeven_trigger_ratio": 0.11,
+    "take_profit_ratio": 0.22,
+    "max_stop_ratio": 0.165,
+    "breakeven_slack_ticks": 5,
+    "gap_slack_ticks": 5,
+    "_note": "比例制：按该笔持仓实际保证金计算；标准20万仓位下止损约2.2万/止盈约4.4万/剔除线约3.3万"
+  },
+  "timeframes": {
+    "regime": "daily",
+    "signal_seconds": 1800
+  },
+  "tq_continuous": {
+    "AU": "KQ.m@SHFE.au",
+    "M": "KQ.m@DCE.m",
+    "RB": "KQ.m@SHFE.rb"
+  },
+  "universe": {
+    "max_per_sector": 2,
+    "min_product_oi": 100000,
+    "oi_source": "product_sum",
+    "sectors": {
+      "AU": "贵金属",
+      "M": "油脂油料",
+      "RB": "黑色"
+    }
+  },
+  "version": "1.0"
+}
