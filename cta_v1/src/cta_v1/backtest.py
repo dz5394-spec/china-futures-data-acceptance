@@ -99,10 +99,12 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
     """
     cfg = load_config(cfg_path)
     tq_auth = tq_auth or {}
-    if products is None and universe_path is not None:
+    if universe_path is not None:
         uspec = load_universe(universe_path)
-        products = list(uspec)
-        for p, s in uspec.items():
+        if products is None:
+            products = list(uspec)
+        for p in products:
+            s = uspec[p]
             cfg["contracts"][p] = {
                 "multiplier": s["multiplier"], "tick": s["tick"],
                 "margin_rate": s["margin_rate"], "commission": s["commission"],

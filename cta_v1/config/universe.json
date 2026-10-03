@@ -1,5 +1,5 @@
 {
-  "cu": {
+  "CU": {
     "tq": "KQ.m@SHFE.cu",
     "exchange": "SHFE",
     "sector": "有色",
@@ -12,7 +12,7 @@
     },
     "_spec_verified": true
   },
-  "al": {
+  "AL": {
     "tq": "KQ.m@SHFE.al",
     "exchange": "SHFE",
     "sector": "有色",
@@ -25,7 +25,7 @@
     },
     "_spec_verified": true
   },
-  "zn": {
+  "ZN": {
     "tq": "KQ.m@SHFE.zn",
     "exchange": "SHFE",
     "sector": "有色",
@@ -38,7 +38,7 @@
     },
     "_spec_verified": true
   },
-  "pb": {
+  "PB": {
     "tq": "KQ.m@SHFE.pb",
     "exchange": "SHFE",
     "sector": "有色",
@@ -51,7 +51,7 @@
     },
     "_spec_verified": true
   },
-  "ni": {
+  "NI": {
     "tq": "KQ.m@SHFE.ni",
     "exchange": "SHFE",
     "sector": "有色",
@@ -64,7 +64,7 @@
     },
     "_spec_verified": true
   },
-  "sn": {
+  "SN": {
     "tq": "KQ.m@SHFE.sn",
     "exchange": "SHFE",
     "sector": "有色",
@@ -77,7 +77,7 @@
     },
     "_spec_verified": true
   },
-  "ss": {
+  "SS": {
     "tq": "KQ.m@SHFE.ss",
     "exchange": "SHFE",
     "sector": "有色",
@@ -90,7 +90,7 @@
     },
     "_spec_verified": true
   },
-  "au": {
+  "AU": {
     "tq": "KQ.m@SHFE.au",
     "exchange": "SHFE",
     "sector": "贵金属",
@@ -103,7 +103,7 @@
     },
     "_spec_verified": true
   },
-  "ag": {
+  "AG": {
     "tq": "KQ.m@SHFE.ag",
     "exchange": "SHFE",
     "sector": "贵金属",
@@ -116,7 +116,7 @@
     },
     "_spec_verified": true
   },
-  "rb": {
+  "RB": {
     "tq": "KQ.m@SHFE.rb",
     "exchange": "SHFE",
     "sector": "黑色",
@@ -129,7 +129,7 @@
     },
     "_spec_verified": true
   },
-  "hc": {
+  "HC": {
     "tq": "KQ.m@SHFE.hc",
     "exchange": "SHFE",
     "sector": "黑色",
@@ -142,7 +142,7 @@
     },
     "_spec_verified": true
   },
-  "fu": {
+  "FU": {
     "tq": "KQ.m@SHFE.fu",
     "exchange": "SHFE",
     "sector": "能源",
@@ -155,7 +155,7 @@
     },
     "_spec_verified": true
   },
-  "bu": {
+  "BU": {
     "tq": "KQ.m@SHFE.bu",
     "exchange": "SHFE",
     "sector": "能源",
@@ -168,7 +168,7 @@
     },
     "_spec_verified": true
   },
-  "ru": {
+  "RU": {
     "tq": "KQ.m@SHFE.ru",
     "exchange": "SHFE",
     "sector": "化工",
@@ -181,7 +181,7 @@
     },
     "_spec_verified": true
   },
-  "sp": {
+  "SP": {
     "tq": "KQ.m@SHFE.sp",
     "exchange": "SHFE",
     "sector": "化工",
@@ -194,7 +194,7 @@
     },
     "_spec_verified": true
   },
-  "i": {
+  "I": {
     "tq": "KQ.m@DCE.i",
     "exchange": "DCE",
     "sector": "黑色",
@@ -207,7 +207,7 @@
     },
     "_spec_verified": true
   },
-  "j": {
+  "J": {
     "tq": "KQ.m@DCE.j",
     "exchange": "DCE",
     "sector": "黑色",
@@ -220,7 +220,7 @@
     },
     "_spec_verified": true
   },
-  "jm": {
+  "JM": {
     "tq": "KQ.m@DCE.jm",
     "exchange": "DCE",
     "sector": "黑色",
@@ -233,7 +233,7 @@
     },
     "_spec_verified": true
   },
-  "m": {
+  "M": {
     "tq": "KQ.m@DCE.m",
     "exchange": "DCE",
     "sector": "油脂油料",
@@ -246,7 +246,7 @@
     },
     "_spec_verified": true
   },
-  "y": {
+  "Y": {
     "tq": "KQ.m@DCE.y",
     "exchange": "DCE",
     "sector": "油脂油料",
@@ -259,7 +259,7 @@
     },
     "_spec_verified": true
   },
-  "p": {
+  "P": {
     "tq": "KQ.m@DCE.p",
     "exchange": "DCE",
     "sector": "油脂油料",
@@ -272,7 +272,7 @@
     },
     "_spec_verified": true
   },
-  "a": {
+  "A": {
     "tq": "KQ.m@DCE.a",
     "exchange": "DCE",
     "sector": "油脂油料",
@@ -285,7 +285,7 @@
     },
     "_spec_verified": true
   },
-  "b": {
+  "B": {
     "tq": "KQ.m@DCE.b",
     "exchange": "DCE",
     "sector": "油脂油料",
@@ -298,7 +298,7 @@
     },
     "_spec_verified": true
   },
-  "c": {
+  "C": {
     "tq": "KQ.m@DCE.c",
     "exchange": "DCE",
     "sector": "饲料",
@@ -311,7 +311,7 @@
     },
     "_spec_verified": true
   },
-  "cs": {
+  "CS": {
     "tq": "KQ.m@DCE.cs",
     "exchange": "DCE",
     "sector": "饲料",
@@ -324,7 +324,7 @@
     },
     "_spec_verified": true
   },
-  "jd": {
+  "JD": {
     "tq": "KQ.m@DCE.jd",
     "exchange": "DCE",
     "sector": "饲料",
@@ -337,7 +337,7 @@
     },
     "_spec_verified": true
   },
-  "lh": {
+  "LH": {
     "tq": "KQ.m@DCE.lh",
     "exchange": "DCE",
     "sector": "饲料",
@@ -350,7 +350,7 @@
     },
     "_spec_verified": true
   },
-  "v": {
+  "V": {
     "tq": "KQ.m@DCE.v",
     "exchange": "DCE",
     "sector": "化工",
@@ -363,7 +363,7 @@
     },
     "_spec_verified": true
   },
-  "pp": {
+  "PP": {
     "tq": "KQ.m@DCE.pp",
     "exchange": "DCE",
     "sector": "化工",
@@ -376,7 +376,7 @@
     },
     "_spec_verified": true
   },
-  "l": {
+  "L": {
     "tq": "KQ.m@DCE.l",
     "exchange": "DCE",
     "sector": "化工",
@@ -389,7 +389,7 @@
     },
     "_spec_verified": true
   },
-  "pg": {
+  "PG": {
     "tq": "KQ.m@DCE.pg",
     "exchange": "DCE",
     "sector": "能源",
@@ -402,7 +402,7 @@
     },
     "_spec_verified": true
   },
-  "eb": {
+  "EB": {
     "tq": "KQ.m@DCE.eb",
     "exchange": "DCE",
     "sector": "化工",
@@ -415,7 +415,7 @@
     },
     "_spec_verified": true
   },
-  "eg": {
+  "EG": {
     "tq": "KQ.m@DCE.eg",
     "exchange": "DCE",
     "sector": "化工",
@@ -584,7 +584,7 @@
     },
     "_spec_verified": true
   },
-  "sc": {
+  "SC": {
     "tq": "KQ.m@INE.sc",
     "exchange": "INE",
     "sector": "能源",
@@ -597,7 +597,7 @@
     },
     "_spec_verified": true
   },
-  "lu": {
+  "LU": {
     "tq": "KQ.m@INE.lu",
     "exchange": "INE",
     "sector": "能源",
@@ -610,7 +610,7 @@
     },
     "_spec_verified": true
   },
-  "bc": {
+  "BC": {
     "tq": "KQ.m@INE.bc",
     "exchange": "INE",
     "sector": "有色",
@@ -623,7 +623,7 @@
     },
     "_spec_verified": true
   },
-  "nr": {
+  "NR": {
     "tq": "KQ.m@INE.nr",
     "exchange": "INE",
     "sector": "能源",
@@ -636,7 +636,7 @@
     },
     "_spec_verified": true
   },
-  "si": {
+  "SI": {
     "tq": "KQ.m@GFEX.si",
     "exchange": "GFEX",
     "sector": "黑色",
@@ -649,7 +649,7 @@
     },
     "_spec_verified": true
   },
-  "ps": {
+  "PS": {
     "tq": "KQ.m@GFEX.ps",
     "exchange": "GFEX",
     "sector": "化工",
