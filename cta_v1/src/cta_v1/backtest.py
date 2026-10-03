@@ -72,7 +72,8 @@ def _prepare_product(product: str, cfg: dict, tq_auth: dict) -> pd.DataFrame:
                             cfg["regime"]["trend_threshold"],
                             cfg["regime"]["proximity_fraction"]).shift(1)
     trend = compute_trend(daily, cfg).shift(1)
-    sig = generate_signals(bars, regime, product, cfg, trend=trend)
+    sig = generate_signals(bars, regime, product, cfg, trend=trend,
+                           ablation=cfg.get("ablation", {}))
     bars = bars.copy()
     bars["signal"] = sig["signal"].to_numpy()
     bars["reason"] = sig["reason"].to_numpy()
@@ -96,8 +97,13 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
 
     universe_path 传入时：全品种模式，从 universe.json 取品种清单与合约规格，
     并执行 F2.3（同板块≤2）与资金上限（并发持仓≤5，100万/20万）。
+
+    消融实验：cfg 中可选 "ablation" dict，支持：
+      disable_q8, disable_f12, disable_f18, disable_breakeven,
+      long_only, short_only。默认全部不启用，不改变原有行为。
     """
     cfg = load_config(cfg_path)
+    ablation = cfg.get("ablation", {})
     tq_auth = tq_auth or {}
     if universe_path is not None:
         uspec = load_universe(universe_path)
@@ -140,6 +146,7 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
     equity_curve: list[tuple] = []
     halt_closing: dict[str, bool] = {p: False for p in products}
     last_date: pd.Timestamp | None = None
+    injection_events: list[dict] = []  # F1.2审计：记录每次注资
 
     def close_position(p: str, px: float, ts: pd.Timestamp, reason: str):
         nonlocal equity, realized
@@ -199,7 +206,8 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
         # 持仓风控
         pos = positions[p]
         if pos is not None:
-            out = pos.update({"high": h, "low": lo}, slippage=s)
+            out = pos.update({"high": h, "low": lo}, slippage=s,
+                               disable_breakeven=ablation.get("disable_breakeven", False))
             # 更新浮动盈亏
             unrealized[p] = pos.pnl(c, contracts)
             if out is not None:
@@ -218,15 +226,23 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
         equity = base + realized + sum(unrealized.values())
         if ts >= sig_start:
             # F1.8 跨年恢复：熔断年份已过则解除熔断（审计修复 2026-10-03）
-            if ddc.halted and ddc.halt_year is not None and ts.year > ddc.halt_year:
-                ddc.annual_reset(equity)
-            if ddc.update(equity, ts):
-                for q in products:
-                    if positions[q] is not None:
-                        halt_closing[q] = True
-                    pending[q] = None
-            # F1.2 年中加金
-            if equity < cfg["capital"]["add_capital_trigger"]:
+            if not ablation.get("disable_f18"):
+                if ddc.halted and ddc.halt_year is not None and ts.year > ddc.halt_year:
+                    ddc.annual_reset(equity)
+                if ddc.update(equity, ts):
+                    for q in products:
+                        if positions[q] is not None:
+                            halt_closing[q] = True
+                        pending[q] = None
+            # F1.2 年中加金（消融 E2 可禁用）
+            if not ablation.get("disable_f12") and equity < cfg["capital"]["add_capital_trigger"]:
+                injection_events.append({
+                    "time": ts,
+                    "equity_before": equity,
+                    "amount": cfg["capital"]["add_capital_amount"],
+                    "equity_after": equity + cfg["capital"]["add_capital_amount"],
+                    "peak_before": ddc.peak,
+                })
                 equity += cfg["capital"]["add_capital_amount"]
                 base += cfg["capital"]["add_capital_amount"]
                 ddc.on_deposit(cfg["capital"]["add_capital_amount"])
@@ -238,7 +254,8 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
     eq = pd.DataFrame(equity_curve, columns=["datetime", "equity"]).set_index("datetime")
     return {"trades": trade_df, "equity": eq,
             "summary": _summarize(trade_df, eq, cfg),
-            "halt_events": ddc.events}
+            "halt_events": ddc.events,
+            "injection_events": injection_events}
 
 
 def _summarize(trades: pd.DataFrame, eq: pd.DataFrame, cfg: dict) -> dict:
