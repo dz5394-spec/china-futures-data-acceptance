@@ -34,8 +34,10 @@ def render_report(path: Path, cfg: dict[str, Any], results: CheckList,
               "不是\"没问题\"。",
               "",
               "## 数据源与方式", "",
-              "- **TqSdk / 天勤**：`tqsdk.tools.DataDownloader`，1800 秒、临时 CSV；"
-              "需专业版历史下载权限与天勤账户。",
+              "- **TqSdk / 天勤**：自适应传输 —— 优先 `tqsdk.tools.DataDownloader`"
+              "（专业版/试用；1800 秒、临时 CSV，读完即删）；账号无下载权限时自动降级"
+              "为免费 `get_kline_serial`（同一交易所数据；实测返回合约全历史，按窗口过滤）。"
+              "本次运行实际使用的传输方式见 `tqsdk/transport` 检查。",
               "- **Tushare Pro**：`fut_mapping`、`fut_trade_cal`、`ft_mins(freq=30min)`；"
               "分钟与映射接口可能要求独立权限/积分。",
               "- 本脚本只读取配置中的 5 个短窗口及 2024-01-02 至 2024-03-29 的日度主力映射；"

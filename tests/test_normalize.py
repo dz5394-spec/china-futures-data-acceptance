@@ -14,6 +14,23 @@ def test_tq_datetime_epoch_ns_to_shanghai():
     assert tq_datetime(ns) == datetime(2024, 5, 8, 9, 0)
 
 
+def test_tq_datetime_string_daily_and_continuous():
+    # 日线/连续合约的 datetime 是上海墙时间字符串
+    assert tq_datetime("2024-03-25 09:00:00.000000000") == datetime(2024, 3, 25, 9, 0)
+    assert tq_datetime("2024-05-08 09:00:00") == datetime(2024, 5, 8, 9, 0)
+
+
+def test_normalize_bars_accepts_prefixed_columns():
+    # DataDownloader CSV 列名带合约前缀；适配器去前缀后 normalize 应正常解析
+    rows = [{"datetime": "2024-05-08 09:00:00.000000000",
+             "open": 3716, "high": 3718, "low": 3711, "close": 3712,
+             "volume": 99247, "open_oi": 1831353, "close_oi": 1840781}]
+    bars = normalize_bars("tqsdk", rows, "SHFE.rb2410")
+    assert len(bars) == 1
+    assert bars[0].timestamp == datetime(2024, 5, 8, 9, 0)
+    assert bars[0].open == 3716 and bars[0].close_oi == 1840781
+
+
 def test_source_contract_to_tq():
     assert source_contract_to_tq("RB2410.SHF") == "SHFE.rb2410"
     assert source_contract_to_tq("M2409.DCE") == "DCE.m2409"

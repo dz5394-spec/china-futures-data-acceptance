@@ -29,11 +29,20 @@ def as_float(value: Any) -> float | None:
 
 
 def tq_datetime(value: Any) -> datetime:
-    """TqSdk CSV 的 datetime 列是 epoch 纳秒；显式转为上海 wall time（naive）。"""
+    """TqSdk 的 datetime 列可能是 epoch 纳秒（分钟线）或
+    'YYYY-MM-DD HH:MM:SS.fffffffff' 字符串（日线/连续合约）；
+    统一转为上海 wall time（naive）。"""
     from datetime import timezone
-    numeric = int(float(value))
-    utc = datetime.fromtimestamp(numeric / 1_000_000_000, tz=timezone.utc)
-    return (utc + timedelta(hours=8)).replace(tzinfo=None)
+    s = str(value).strip()
+    try:
+        numeric = int(float(s))
+    except (TypeError, ValueError):
+        numeric = None
+    if numeric is not None:
+        utc = datetime.fromtimestamp(numeric / 1_000_000_000, tz=timezone.utc)
+        return (utc + timedelta(hours=8)).replace(tzinfo=None)
+    base = s.split(".")[0]
+    return datetime.strptime(base, "%Y-%m-%d %H:%M:%S")
 
 
 def source_contract_to_tq(ts_code: str) -> str:

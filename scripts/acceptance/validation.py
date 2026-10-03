@@ -187,3 +187,27 @@ class ValidationEngine:
 def datetime_str_to_time(value: str) -> time:
     from datetime import datetime as _dt
     return _dt.strptime(value, "%H:%M").time()
+
+
+def detect_crossover(old_oi: dict[date, float | None],
+                     new_oi: dict[date, float | None],
+                     confirm_sessions: int = 3) -> date | None:
+    """从相邻合约的日线 close_oi 序列检测主力切换日。
+
+    返回新合约持仓量首次持续超过旧合约的交易日（需连续 confirm_sessions 个
+    共同交易日确认，避免单日抖动误判）；无切换返回 None。
+    """
+    common = sorted(set(old_oi) & set(new_oi))
+    for i, day in enumerate(common):
+        window = common[i:i + confirm_sessions]
+        if len(window) < confirm_sessions:
+            break
+        ok = True
+        for day2 in window:
+            old, new = old_oi[day2], new_oi[day2]
+            if old is None or new is None or old <= 0 or not new > old:
+                ok = False
+                break
+        if ok:
+            return day
+    return None

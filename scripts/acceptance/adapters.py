@@ -5,13 +5,16 @@
 - 依赖缺失（未安装 tqsdk/tushare）或凭证缺失时，构造即抛 AdapterUnavailable；
   调用方将其转为 BLOCKED 检查，而不是让整个验收崩溃。
 - 凭证只从环境变量读取，绝不打印。
+- TqSdkAdapter 为自适应传输：优先 DataDownloader（专业版）；当账号无下载
+  权限时自动降级为免费 get_kline_serial（同一交易所数据，实测返回合约全
+  历史），降级只判定一次，后续直接走免费通道。
 """
 from __future__ import annotations
 
 import os
 import tempfile
 from abc import ABC, abstractmethod
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 
@@ -25,6 +28,13 @@ def get_env(*names: str) -> str | None:
         if value:
             return value
     return None
+
+
+def _is_download_permission_error(exc: Exception) -> bool:
+    """天勤"账号不支持下载历史数据"类权限错误的启发式判定。"""
+    msg = str(exc)
+    return "下载历史数据" in msg or (
+        "download" in msg.lower() and "permission" in msg.lower())
 
 
 class DataAdapter(ABC):
@@ -42,8 +52,14 @@ class DataAdapter(ABC):
 
 
 class TqSdkAdapter(DataAdapter):
-    """天勤：DataDownloader 拉 1800 秒样本到临时 CSV，读完即删。"""
+    """天勤：自适应传输。
+
+    - pro: DataDownloader 拉 1800 秒样本到临时 CSV，读完即删（需下载权限）。
+    - free: get_kline_serial 取合约全历史后按 [start, end] 过滤（免费账号可用，
+      2026-10-03 实测：返回合约全生命周期 bars，无 8000 根上限）。
+    """
     name = "tqsdk"
+    FREE_DATA_LENGTH = 30000
 
     def __init__(self) -> None:
         try:
@@ -56,8 +72,48 @@ class TqSdkAdapter(DataAdapter):
             raise AdapterUnavailable("缺 TqSdk 凭证：请设置 TQ_USER/TQ_PASSWORD（或 TQSDK_USER/TQSDK_PASSWORD）")
         self._user = user
         self._password = password
+        self.transport = "pro"
+        self._pro_denied = False
+        self._api = None  # 免费通道复用的 TqApi
 
+    # ---- 对外接口 ----
     def fetch_bars(self, contract: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        if not self._pro_denied:
+            try:
+                return self._fetch_pro(contract, start, end)
+            except Exception as exc:
+                if _is_download_permission_error(exc):
+                    self._pro_denied = True
+                    self.transport = "free"
+                else:
+                    raise
+        return self._fetch_free(contract, self._dt_to_ns(start), self._dt_to_ns(end), 1800)
+
+    def fetch_daily(self, contract: str, start: date, end: date) -> list[dict[str, Any]]:
+        """日线（免费通道）：返回 [{"date": date, "close_oi": float|None}]。
+
+        用于交易日历推导与换月检测；两种传输下都走免费接口（同一数据源）。
+        """
+        ns0 = self._dt_to_ns(datetime(start.year, start.month, start.day))
+        ns1 = self._dt_to_ns(datetime(end.year, end.month, end.day, 23, 59, 59))
+        rows = self._fetch_free(contract, ns0, ns1, 86400)
+        out = []
+        for row in rows:
+            stamp = self._ns_to_dt(int(float(row["datetime"])))
+            out.append({"date": stamp.date(),
+                        "close_oi": self._as_float(row.get("close_oi"))})
+        return sorted(out, key=lambda r: r["date"])
+
+    def close(self) -> None:
+        if self._api is not None:
+            try:
+                self._api.close()
+            except Exception:
+                pass
+            self._api = None
+
+    # ---- 专业版通道 ----
+    def _fetch_pro(self, contract: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
         import pandas as pd
         from tqsdk import TqApi, TqAuth
         from tqsdk.tools import DataDownloader
@@ -70,10 +126,84 @@ class TqSdkAdapter(DataAdapter):
                 while not task.is_finished():
                     api.wait_update()
             frame = pd.read_csv(filename)
+            # DataDownloader CSV 列名带合约前缀（如 SHFE.rb2410.close），去前缀以
+            # 对齐 normalize 层的字段约定；datetime 列为字符串，由 tq_datetime 解析。
+            prefix = contract + "."
+            frame = frame.rename(columns={
+                col: col[len(prefix):]
+                for col in frame.columns if col.startswith(prefix)})
             return frame.to_dict("records")
         finally:
             if os.path.exists(filename):
                 os.remove(filename)
+
+    # ---- 免费通道 ----
+    def _free_api(self):
+        if self._api is None:
+            from tqsdk import TqApi, TqAuth
+            self._api = TqApi(auth=TqAuth(self._user, self._password))
+        return self._api
+
+    def _fetch_free(self, contract: str, ns0: int, ns1: int,
+                    duration_seconds: int) -> list[dict[str, Any]]:
+        api = self._free_api()
+        klines = api.get_kline_serial(contract, duration_seconds,
+                                      data_length=self.FREE_DATA_LENGTH)
+        self._wait_kline(api, klines)
+        frame = klines.dropna(subset=["close"]).copy()
+        frame = frame[frame["datetime"].notna()]
+        # datetime 列可能是 epoch 纳秒（分钟线）或字符串（日线）；统一转为 ns int
+        frame["datetime"] = [self._any_to_ns(v) for v in frame["datetime"]]
+        frame = frame[(frame["datetime"] != 0)
+                      & (frame["datetime"] >= ns0) & (frame["datetime"] <= ns1)]
+        return frame.to_dict("records")
+
+    @staticmethod
+    def _any_to_ns(value: Any) -> int:
+        s = str(value).strip()
+        try:
+            return int(float(s))
+        except (TypeError, ValueError):
+            pass
+        # 日线 datetime 是上海墙时间字符串，如 '2024-03-25 09:00:00.000000000'
+        stamp = datetime.strptime(s.split(".")[0], "%Y-%m-%d %H:%M:%S")
+        return TqSdkAdapter._dt_to_ns(stamp)
+
+    @staticmethod
+    def _wait_kline(api, klines, timeout: int = 180) -> None:
+        """等到真实 bar 数稳定（而非总行数——免费接口会用空行补齐 data_length）。"""
+        import time
+        last_real, stable = -1, 0
+        deadline = time.time() + timeout
+        while time.time() < deadline and stable < 3:
+            api.wait_update(min(5, deadline - time.time()))
+            try:
+                real = int(klines["close"].notna().sum())
+            except Exception:
+                real = 0
+            if real == last_real:
+                stable += 1
+            else:
+                stable, last_real = 0, real
+
+    @staticmethod
+    def _dt_to_ns(value: datetime) -> int:
+        """naive 上海 wall time → epoch 纳秒（与 normalize.tq_datetime 互逆）。"""
+        utc = (value - timedelta(hours=8)).replace(tzinfo=timezone.utc)
+        return int(utc.timestamp() * 1_000_000_000)
+
+    @staticmethod
+    def _ns_to_dt(nanoseconds: int) -> datetime:
+        utc = datetime.fromtimestamp(nanoseconds / 1_000_000_000, tz=timezone.utc)
+        return (utc + timedelta(hours=8)).replace(tzinfo=None)
+
+    @staticmethod
+    def _as_float(value: Any) -> float | None:
+        try:
+            result = float(value)
+        except (TypeError, ValueError):
+            return None
+        return result if result == result else None  # 排除 NaN
 
 
 class TushareAdapter(DataAdapter):

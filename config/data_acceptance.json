@@ -23,5 +23,27 @@
     {"id": "holiday_before", "start": "2024-09-26 20:45:00", "end": "2024-09-27 03:00:00", "products": ["AU"]},
     {"id": "holiday_after", "start": "2024-10-08 08:45:00", "end": "2024-10-08 15:15:00", "products": ["RB", "AU", "M"]}
   ],
-  "rollover_mapping_window": {"start_date": "20240102", "end_date": "20240329"}
+  "rollover_mapping_window": {"start_date": "20240102", "end_date": "20240329"},
+  "window_contracts": {
+    "_note": "2026-10-03 经天勤免费接口按窗口内成交量实测确认的时期主力合约；无 Tushare 映射时使用，避免连续合约拼接掩盖 OI 跳变",
+    "normal_day": {"RB": "SHFE.rb2410", "AU": "SHFE.au2406", "M": "DCE.m2409"},
+    "ordinary_night": {"RB": "SHFE.rb2410", "AU": "SHFE.au2406", "M": "DCE.m2409"},
+    "cross_midnight_friday": {"AU": "SHFE.au2406"},
+    "holiday_before": {"AU": "SHFE.au2412"},
+    "holiday_after": {"RB": "SHFE.rb2501", "AU": "SHFE.au2412", "M": "DCE.m2501"}
+  },
+  "calendar_contracts": {
+    "_note": "用于从天勤日线推导交易日历的合约并集（无 Tushare fut_trade_cal 时的替代）",
+    "RB": ["SHFE.rb2405", "SHFE.rb2410", "SHFE.rb2501"],
+    "AU": ["SHFE.au2406", "SHFE.au2412"],
+    "M": ["DCE.m2405", "DCE.m2409", "DCE.m2501"]
+  },
+  "calendar_range": {"start": "2024-01-01", "end": "2024-10-20"},
+  "rollover_pairs": {
+    "_note": "换月检测用相邻合约对：以日线 close_oi 交叉判定主力切换日",
+    "RB": {"old": "SHFE.rb2405", "new": "SHFE.rb2410"},
+    "M": {"old": "DCE.m2405", "new": "DCE.m2409"},
+    "AU": {"old": "SHFE.au2406", "new": "SHFE.au2412"}
+  },
+  "rollover_continuity_days": 4
 }
