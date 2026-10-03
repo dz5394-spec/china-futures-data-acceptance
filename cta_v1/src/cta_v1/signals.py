@@ -103,7 +103,8 @@ def _barriers(entry: float, tp: float, df: pd.DataFrame, i: int, cfg: dict,
 
 def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
                      cfg: dict, trend: pd.Series | None = None,
-                     use_feat_cache: bool = True) -> pd.DataFrame:
+                     use_feat_cache: bool = True,
+                     ablation: dict | None = None) -> pd.DataFrame:
     """主入口。regime/trend: index=date 的 Series（调用方已 shift(1) 防未来函数）。
 
     F4.5 趋势市行为（cfg["trend"]["behavior"]）：
@@ -113,8 +114,11 @@ def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
 
     use_feat_cache=True 时特征走磁盘缓存（跨轮次复用，与趋势无关）。
 
+    ablation: 消融实验 flag dict，支持 disable_q8, long_only, short_only。
+
     返回 DataFrame["signal", "reason"]，index 与 bars 对齐。
     """
+    ablation = ablation or {}
     if use_feat_cache:
         df = cached_features(product, bars, cfg)
     else:
@@ -191,11 +195,11 @@ def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
             reasons.iloc[i] = "保证金不足1手"
             continue
         margin = position_margin(lots, entry, product, contracts)
-        # --- Q8 所需止损过滤 ---
+        # --- Q8 所需止损过滤（消融 E1 可禁用） ---
         win = df.iloc[max(0, i - cfg["entry_filters"]["sr_lookback_bars"]):i + 1]
         sr = win["low"].min() if direction == 1 else win["high"].max()
         need = abs(entry - sr) * lots * mult
-        if need > margin * cfg["entry_filters"]["max_stop_ratio"]:
+        if not ablation.get("disable_q8") and need > margin * cfg["entry_filters"]["max_stop_ratio"]:
             reasons.iloc[i] = "止损太大"
             continue
         # --- Q9 阻碍过滤 ---
@@ -206,4 +210,13 @@ def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
             continue
         signals.iloc[i] = direction
         reasons.iloc[i] = src
+    # 消融 E5/E6：long_only / short_only
+    if ablation.get("long_only"):
+        mask = signals == -1
+        signals[mask] = 0
+        reasons[mask] = "消融:short过滤"
+    if ablation.get("short_only"):
+        mask = signals == 1
+        signals[mask] = 0
+        reasons[mask] = "消融:long过滤"
     return pd.DataFrame({"signal": signals, "reason": reasons})

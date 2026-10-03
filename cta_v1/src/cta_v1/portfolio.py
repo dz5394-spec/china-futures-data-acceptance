@@ -60,10 +60,12 @@ class Position:
     be_moved: bool = False
     exit_info: dict | None = None
 
-    def update(self, bar: dict, slippage: float = 0.0) -> dict | None:
+    def update(self, bar: dict, slippage: float = 0.0,
+               disable_breakeven: bool = False) -> dict | None:
         """用一根 30min bar 更新；返回退出信息或 None。
 
         保守假设：同 bar 内止损与止盈同时触发按止损计。
+        disable_breakeven=True 时跳过保本移动（消融实验 E4）。
         """
         if self.exit_info is not None:
             return self.exit_info
@@ -72,7 +74,7 @@ class Position:
         lv = self.levels
         stop = lv["be_stop"] if self.be_moved else lv["stop"]
         # 保本移动（F1.5）
-        if not self.be_moved:
+        if not self.be_moved and not disable_breakeven:
             touched = (hi >= lv["be_trigger"]) if d == 1 else (lo <= lv["be_trigger"])
             if touched:
                 self.be_moved = True
