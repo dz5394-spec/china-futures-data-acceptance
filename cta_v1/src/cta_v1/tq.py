@@ -47,8 +47,10 @@ def load_bars(product: str, tq_symbol: str, start: datetime, end: datetime,
     path = _cache_path(product, freq)
     if path.exists():
         frame = pd.read_csv(path, parse_dates=["datetime"])
-        if (not frame.empty and frame["datetime"].min() <= pd.Timestamp(start)
-                and frame["datetime"].max() >= pd.Timestamp(end)):
+        # 按日期判断覆盖（日内首根 bar 是 09:00，不是 00:00）
+        if (not frame.empty
+                and frame["datetime"].min().date() <= pd.Timestamp(start).date()
+                and frame["datetime"].max().date() >= pd.Timestamp(end).date()):
             mask = (frame["datetime"] >= pd.Timestamp(start)) & (frame["datetime"] <= pd.Timestamp(end))
             return frame.loc[mask].reset_index(drop=True)
 

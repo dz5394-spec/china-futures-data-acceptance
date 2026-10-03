@@ -41,6 +41,38 @@ def add_features(bars: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return df
 
 
+_FEATURE_CACHE_VER = "v1"
+
+
+def _bars_fingerprint(bars: pd.DataFrame) -> str:
+    """数据指纹：对关键列做整体哈希（防不同数据撞缓存）。"""
+    import hashlib
+    h = hashlib.md5()
+    for col in ("datetime", "open", "high", "low", "close", "volume",
+                "open_oi", "close_oi"):
+        if col in bars.columns:
+            h.update(pd.util.hash_pandas_object(bars[col], index=False).values.tobytes())
+    return h.hexdigest()[:16]
+
+
+def cached_features(product: str, bars: pd.DataFrame, cfg: dict,
+                    cache_dir: str | Path | None = None) -> pd.DataFrame:
+    """特征缓存：与趋势无关，跨回测轮次复用。
+
+    缓存键 = product + 数据指纹 + 版本；源数据变化则自动失效。
+    """
+    from pathlib import Path as _P
+    cdir = _P(cache_dir) if cache_dir else _P(__file__).resolve().parents[2] / "data" / "feat_cache"
+    cdir.mkdir(parents=True, exist_ok=True)
+    fp = _bars_fingerprint(bars)
+    cpath = cdir / f"{product}_feat_{fp}_{_FEATURE_CACHE_VER}.pkl"
+    if cpath.exists():
+        return pd.read_pickle(cpath)
+    df = add_features(bars, cfg)
+    df.to_pickle(cpath)
+    return df
+
+
 def _barriers(entry: float, tp: float, df: pd.DataFrame, i: int, cfg: dict,
               direction: int) -> str | None:
     """Q9A：返回阻碍原因，无阻碍返回 None。"""
@@ -70,7 +102,8 @@ def _barriers(entry: float, tp: float, df: pd.DataFrame, i: int, cfg: dict,
 
 
 def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
-                     cfg: dict, trend: pd.Series | None = None) -> pd.DataFrame:
+                     cfg: dict, trend: pd.Series | None = None,
+                     use_feat_cache: bool = True) -> pd.DataFrame:
     """主入口。regime/trend: index=date 的 Series（调用方已 shift(1) 防未来函数）。
 
     F4.5 趋势市行为（cfg["trend"]["behavior"]）：
@@ -78,9 +111,14 @@ def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
     - "halt" (B)：趋势市不产生信号
     - "strict" (C)：趋势市开仓需 形态 AND 均线粘合 AND 量价配合，且方向一致
 
+    use_feat_cache=True 时特征走磁盘缓存（跨轮次复用，与趋势无关）。
+
     返回 DataFrame["signal", "reason"]，index 与 bars 对齐。
     """
-    df = add_features(bars, cfg)
+    if use_feat_cache:
+        df = cached_features(product, bars, cfg)
+    else:
+        df = add_features(bars, cfg)
     contracts, risk = cfg["contracts"], cfg["risk"]
     behavior = cfg["trend"]["behavior"]
     mult = contracts[product]["multiplier"]
