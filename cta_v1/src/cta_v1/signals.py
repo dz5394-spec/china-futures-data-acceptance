@@ -21,8 +21,12 @@ from .patterns import detect_patterns
 from .portfolio import position_lots, position_margin
 
 
-def add_features(bars: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """计算全部信号特征列（无未来函数）。"""
+def add_features(bars: pd.DataFrame, cfg: dict,
+                 enabled_patterns: list[str] | None = None) -> pd.DataFrame:
+    """计算全部信号特征列（无未来函数）。
+    
+    enabled_patterns: R1-A 形态开关。None → 用 cfg["patterns"]["r1_enabled"]。
+    """
     df = add_ma(bars, cfg["ma"]["periods"])
     df = add_atr(df, cfg["atr"]["period"])
     df["bind3"] = ma_bind(df, [5, 10, 20], cfg["ma"]["bind_3_threshold"],
@@ -35,13 +39,17 @@ def add_features(bars: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     df["reversal"] = reversal_bars(df, cfg["reversal"]["bars"])
     df["surge"] = intraday_surge(df, cfg["intraday_filter"]["bars"],
                                  cfg["intraday_filter"]["atr_multiple"])
-    pat = detect_patterns(df)
+    # R1-A: 形态开关。enabled_patterns 参数优先，否则用 cfg。
+    # ablation.v1_4p_patterns=True → 只用4种（E0基线）
+    if enabled_patterns is None:
+        enabled_patterns = cfg["patterns"].get("r1_enabled")
+    pat = detect_patterns(df, enabled=enabled_patterns)
     df["pattern_signal"] = pat["pattern_signal"]
     df["pattern_name"] = pat["pattern_name"]
     return df
 
 
-_FEATURE_CACHE_VER = "v1"
+_FEATURE_CACHE_VER = "v2"  # R1-A: 形态集合纳入缓存键，v1缓存失效
 
 
 def _bars_fingerprint(bars: pd.DataFrame) -> str:
@@ -56,19 +64,22 @@ def _bars_fingerprint(bars: pd.DataFrame) -> str:
 
 
 def cached_features(product: str, bars: pd.DataFrame, cfg: dict,
-                    cache_dir: str | Path | None = None) -> pd.DataFrame:
+                    cache_dir: str | Path | None = None,
+                    enabled_patterns: list[str] | None = None) -> pd.DataFrame:
     """特征缓存：与趋势无关，跨回测轮次复用。
 
-    缓存键 = product + 数据指纹 + 版本；源数据变化则自动失效。
+    缓存键 = product + 数据指纹 + 形态集合 + 版本；源数据或形态集合变化则自动失效。
+    R1-A: E0/E1/E2 用不同形态集合，必须分开缓存。
     """
     from pathlib import Path as _P
     cdir = _P(cache_dir) if cache_dir else _P(__file__).resolve().parents[2] / "data" / "feat_cache"
     cdir.mkdir(parents=True, exist_ok=True)
     fp = _bars_fingerprint(bars)
-    cpath = cdir / f"{product}_feat_{fp}_{_FEATURE_CACHE_VER}.pkl"
+    pat_key = "_".join(sorted(enabled_patterns)) if enabled_patterns else "all7"
+    cpath = cdir / f"{product}_feat_{fp}_{pat_key}_{_FEATURE_CACHE_VER}.pkl"
     if cpath.exists():
         return pd.read_pickle(cpath)
-    df = add_features(bars, cfg)
+    df = add_features(bars, cfg, enabled_patterns=enabled_patterns)
     df.to_pickle(cpath)
     return df
 
@@ -104,7 +115,9 @@ def _barriers(entry: float, tp: float, df: pd.DataFrame, i: int, cfg: dict,
 def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
                      cfg: dict, trend: pd.Series | None = None,
                      use_feat_cache: bool = True,
-                     ablation: dict | None = None) -> pd.DataFrame:
+                     ablation: dict | None = None,
+                     q8_log: list | None = None,
+                     q9_log: list | None = None) -> pd.DataFrame:
     """主入口。regime/trend: index=date 的 Series（调用方已 shift(1) 防未来函数）。
 
     F4.5 趋势市行为（cfg["trend"]["behavior"]）：
@@ -114,15 +127,24 @@ def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
 
     use_feat_cache=True 时特征走磁盘缓存（跨轮次复用，与趋势无关）。
 
-    ablation: 消融实验 flag dict，支持 disable_q8, long_only, short_only。
+    ablation: 消融实验 flag dict，支持 disable_q8, disable_q9, long_only, short_only,
+        v1_4p_patterns（R1-A E0基线：只用4种原有形态）。
+    q8_log: 传入 list 则记录每个 Q8 判定明细（仅分析用，不改变行为）。
+    q9_log: 传入 list 则记录每个 Q9 判定明细（仅分析用，不改变行为）。
+        R2-A 新增：用于机会替换分析的严格证据。
 
     返回 DataFrame["signal", "reason"]，index 与 bars 对齐。
     """
     ablation = ablation or {}
-    if use_feat_cache:
-        df = cached_features(product, bars, cfg)
+    # R1-A: E0基线只用4种形态，E1/E2用7种
+    if ablation.get("v1_4p_patterns"):
+        _enabled = cfg["patterns"].get("v1_4p_enabled")
     else:
-        df = add_features(bars, cfg)
+        _enabled = cfg["patterns"].get("r1_enabled")
+    if use_feat_cache:
+        df = cached_features(product, bars, cfg, enabled_patterns=_enabled)
+    else:
+        df = add_features(bars, cfg, enabled_patterns=_enabled)
     contracts, risk = cfg["contracts"], cfg["risk"]
     behavior = cfg["trend"]["behavior"]
     mult = contracts[product]["multiplier"]
@@ -199,15 +221,71 @@ def generate_signals(bars: pd.DataFrame, regime: pd.Series, product: str,
         win = df.iloc[max(0, i - cfg["entry_filters"]["sr_lookback_bars"]):i + 1]
         sr = win["low"].min() if direction == 1 else win["high"].max()
         need = abs(entry - sr) * lots * mult
+        need_ratio = need / margin if margin > 0 else 0
+        if q8_log is not None:
+            q8_log.append({
+                "product": product,
+                "side": "long" if direction == 1 else "short",
+                "signal_time": df["datetime"].iloc[i],
+                "pattern": src,
+                "entry_price": entry,
+                "swing_price": sr,
+                "technical_stop_distance": abs(entry - sr),
+                "lots": lots,
+                "margin": margin,
+                "need": need,
+                "need_margin_ratio": need_ratio,
+                "threshold": cfg["entry_filters"]["max_stop_ratio"],
+                "filtered": need > margin * cfg["entry_filters"]["max_stop_ratio"],
+            })
+        # --- Q8 止损过滤 ---
+        # 原文依据（PDF第六节"开仓点"）："剔除那些...止损太大的品种"
+        # 量化映射假设（mechanical interpretation）：
+        #   - "止损太大" := technical stop risk > margin × 16.5%
+        #   - 16.5%不是原文数字，是本项目的量化映射假设（=11%×1.5，Q8A决策）
+        #   - 不得描述为"路遥原始参数"
         if not ablation.get("disable_q8") and need > margin * cfg["entry_filters"]["max_stop_ratio"]:
             reasons.iloc[i] = "止损太大"
             continue
         # --- Q9 阻碍过滤 ---
-        tp = entry + direction * (margin * risk["take_profit_ratio"]) / (lots * mult)
-        barrier = _barriers(entry, tp, df, i, cfg, direction)
-        if barrier:
-            reasons.iloc[i] = f"止盈受阻:{barrier}"
-            continue
+        # 原文依据（PDF第六节"开仓点"）："止盈方向有明显阻碍...剔除"
+        # 量化解释（mechanical interpretation）：
+        #   - "明显阻碍" := 整数关口 / 前20根高低点 / MA20/60压制（Q9A决策）
+        #   - 工程假设：阻碍的数学定义、窗口长度均为本项目假设，非原文数字
+        # R1-A: ablation.disable_q9=True 时跳过（用于E1/E2增量比较）
+        if not ablation.get("disable_q9"):
+            tp = entry + direction * (margin * risk["take_profit_ratio"]) / (lots * mult)
+            barrier = _barriers(entry, tp, df, i, cfg, direction)
+            # R2-A: 记录 Q9 判定明细（仅分析用，不改变行为）
+            if q9_log is not None:
+                q9_log.append({
+                    "product": product,
+                    "side": "long" if direction == 1 else "short",
+                    "signal_time": df["datetime"].iloc[i],
+                    "pattern": src,
+                    "entry_price": entry,
+                    "target_price": tp,
+                    "barrier": barrier,
+                    "filtered": barrier is not None,
+                })
+            if barrier:
+                reasons.iloc[i] = f"止盈受阻:{barrier}"
+                continue
+        elif q9_log is not None:
+            # Q9 被消融禁用时也记录（用于 E1/E2 对比：标记为未执行）
+            tp = entry + direction * (margin * risk["take_profit_ratio"]) / (lots * mult)
+            barrier = _barriers(entry, tp, df, i, cfg, direction)
+            q9_log.append({
+                "product": product,
+                "side": "long" if direction == 1 else "short",
+                "signal_time": df["datetime"].iloc[i],
+                "pattern": src,
+                "entry_price": entry,
+                "target_price": tp,
+                "barrier": barrier,
+                "filtered": False,
+                "note": "q9_disabled",
+            })
         signals.iloc[i] = direction
         reasons.iloc[i] = src
     # 消融 E5/E6：long_only / short_only

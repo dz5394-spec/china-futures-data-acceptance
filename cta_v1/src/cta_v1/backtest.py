@@ -62,7 +62,8 @@ class DrawdownControl:
 
 
 def _prepare_product(product: str, cfg: dict, tq_auth: dict,
-                     q8_log: list | None = None) -> pd.DataFrame:
+                     q8_log: list | None = None,
+                     q9_log: list | None = None) -> pd.DataFrame:
     tq_symbol = cfg["tq_continuous"][product]
     bt = cfg["backtest"]
     start = datetime.fromisoformat(bt["data_start"])
@@ -74,7 +75,8 @@ def _prepare_product(product: str, cfg: dict, tq_auth: dict,
                             cfg["regime"]["proximity_fraction"]).shift(1)
     trend = compute_trend(daily, cfg).shift(1)
     sig = generate_signals(bars, regime, product, cfg, trend=trend,
-                           ablation=cfg.get("ablation", {}), q8_log=q8_log)
+                           ablation=cfg.get("ablation", {}), q8_log=q8_log,
+                           q9_log=q9_log)
     bars = bars.copy()
     bars["signal"] = sig["signal"].to_numpy()
     bars["reason"] = sig["reason"].to_numpy()
@@ -93,8 +95,9 @@ def load_universe(path: str | Path) -> dict:
 
 def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_PATH,
                   tq_auth: dict | None = None,
-                  universe_path: str | Path | None = None) -> dict:
-    """组合回测。返回 {trades, equity, summary, halt_events}。
+                  universe_path: str | Path | None = None,
+                  experiment_id: str | None = None) -> dict:
+    """组合回测。返回 {trades, equity, summary, halt_events, blocked_signals, audit}。
 
     universe_path 传入时：全品种模式，从 universe.json 取品种清单与合约规格，
     并执行 F2.3（同板块≤2）与资金上限（并发持仓≤5，100万/20万）。
@@ -102,6 +105,14 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
     消融实验：cfg 中可选 "ablation" dict，支持：
       disable_q8, disable_f12, disable_f18, disable_breakeven,
       long_only, short_only。默认全部不启用，不改变原有行为。
+
+    R2-A 审计字段（不改变策略行为，仅增加记录）：
+    - experiment_id: 实验标识（如 "E2"），用于跨实验对比
+    - 每笔 trade 增加: trade_id, signal_id, Q8_status, Q9_status,
+      position_slot, experiment_id, config_hash
+    - blocked_signals: 被过滤信号列表，每条含 blocked_reason
+      （Q8过滤/Q9过滤/信号级其他/portfolio级:sector limit/max position/
+       duplicate instrument/risk suspension）
     """
     cfg = load_config(cfg_path)
     ablation = cfg.get("ablation", {})
@@ -127,7 +138,18 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
     sig_start = pd.Timestamp(bt["signal_start"])
     slip = {p: contracts[p]["tick"] * cfg["execution"]["slippage_ticks"] for p in products}
 
-    data = {p: _prepare_product(p, cfg, tq_auth) for p in products}
+    # R2-A 审计：Q8/Q9 判定日志 + 配置哈希
+    import hashlib
+    config_hash = hashlib.sha256(
+        json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str).encode()
+    ).hexdigest()[:16]
+    q8_log: list = []
+    q9_log: list = []
+    data = {p: _prepare_product(p, cfg, tq_auth, q8_log=q8_log, q9_log=q9_log)
+            for p in products}
+    # Q8/Q9 状态索引：(product, signal_time) -> 明细
+    q8_by_signal = {(e["product"], pd.Timestamp(e["signal_time"])): e for e in q8_log}
+    q9_by_signal = {(e["product"], pd.Timestamp(e["signal_time"])): e for e in q9_log}
     # 合并时间线：(timestamp, product, idx)
     heap: list[tuple] = []
     for p in products:
@@ -148,9 +170,12 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
     halt_closing: dict[str, bool] = {p: False for p in products}
     last_date: pd.Timestamp | None = None
     injection_events: list[dict] = []  # F1.2审计：记录每次注资
+    # R2-A 审计：被组合层过滤的信号 + trade_id 计数器
+    blocked_signals: list[dict] = []
+    trade_id_counter = 0
 
     def close_position(p: str, px: float, ts: pd.Timestamp, reason: str):
-        nonlocal equity, realized
+        nonlocal equity, realized, trade_id_counter
         pos = positions[p]
         assert pos is not None
         pnl = pos.pnl(px, contracts)
@@ -158,7 +183,27 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
         net = pnl - fee
         realized += net
         equity = base + realized + sum(unrealized.values())
+        trade_id_counter += 1
+        # R2-A 审计字段：Q8/Q9 状态从判定日志回查
+        _sig_key = (p, pd.Timestamp(pos.entry_time))
+        _q8 = q8_by_signal.get(_sig_key)
+        _q9 = q9_by_signal.get(_sig_key)
+        # position_slot: 开仓时并发持仓数（含本笔）-1 = 本笔的 slot 索引
+        _n_open_at_entry = getattr(pos, "n_open_at_entry", None)
         trades.append({
+            # R2-A 审计字段
+            "trade_id": trade_id_counter,
+            "signal_id": f"{p}_{pd.Timestamp(pos.entry_time).strftime('%Y%m%d_%H%M')}",
+            "experiment_id": experiment_id,
+            "config_hash": config_hash,
+            "Q8_status": ("filtered" if _q8 and _q8.get("filtered")
+                          else "passed" if _q8 else "n/a"),
+            "Q9_status": ("filtered" if _q9 and _q9.get("filtered")
+                          else "passed" if _q9 and not _q9.get("note")
+                          else "disabled" if _q9 and _q9.get("note") == "q9_disabled"
+                          else "n/a"),
+            "position_slot": _n_open_at_entry,
+            # 原有字段
             "product": p, "direction": pos.direction,
             "entry_time": pos.entry_time, "entry": pos.entry,
             "exit_time": ts, "exit": px, "reason": reason,
@@ -192,6 +237,20 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
                         if ps is not None and sectors.get(q) == sec)
             n_open = sum(1 for ps in positions.values() if ps is not None)
             if n_sec >= max_per_sector or n_open >= max_concurrent:
+                # R2-A 审计：记录组合层过滤（不改变行为）
+                _blk_reason = ("sector limit" if n_sec >= max_per_sector
+                               else "max position")
+                blocked_signals.append({
+                    "product": p,
+                    "signal_id": f"{p}_{pd.Timestamp(pending[p]['signal_time']).strftime('%Y%m%d_%H%M')}",
+                    "signal_time": pending[p]["signal_time"],
+                    "direction": d,
+                    "pattern": pending[p].get("reason", ""),
+                    "regime": pending[p].get("regime", ""),
+                    "blocked_reason": _blk_reason,
+                    "blocked_stage": "portfolio",
+                    "experiment_id": experiment_id,
+                })
                 pending[p] = None  # 条件不满足，信号作废
             else:
                 entry_px = o + (s if d == 1 else -s)
@@ -202,6 +261,7 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
                     pos.entry_time = pending[p]["signal_time"]
                     pos.entry_regime = pending[p]["regime"]
                     pos.entry_trend = pending[p]["trend"]
+                    pos.n_open_at_entry = n_open  # R2-A: 开仓时已有持仓数
                     # 提取 pattern_type（诊断用，不改变交易逻辑）
                     # pending reason 格式: "形态:double_top" / "趋势加严:hs_top" / "均线粘合+量价"
                     _pr = pending[p].get("reason", "")
@@ -264,10 +324,57 @@ def run_portfolio(products: list[str] | None = None, cfg_path: str | Path = CFG_
 
     trade_df = pd.DataFrame(trades)
     eq = pd.DataFrame(equity_curve, columns=["datetime", "equity"]).set_index("datetime")
+    # R2-A: 信号级被过滤的（从 reason 列提取，含 Q8/Q9/其他）
+    signal_blocked = []
+    for p in products:
+        df = data[p]
+        # signal==0 但 reason 非空 = 被信号级过滤
+        mask = (df["signal"] == 0) & (df["reason"] != "")
+        for _, row in df[mask].iterrows():
+            _r = str(row["reason"])
+            if _r.startswith("止损太大"):
+                _br = "Q8过滤"
+            elif _r.startswith("止盈受阻"):
+                _br = "Q9过滤"
+            elif _r == "急涨急跌":
+                _br = "急涨急跌过滤"
+            elif _r == "持仓量不足":
+                _br = "流动性过滤"
+            elif _r == "保证金不足1手":
+                _br = "保证金不足"
+            elif _r == "趋势市观望":
+                _br = "regime过滤"
+            elif _r.startswith("消融"):
+                _br = "消融过滤"
+            else:
+                _br = f"其他:{_r}"
+            signal_blocked.append({
+                "product": p,
+                "signal_id": f"{p}_{pd.Timestamp(row['datetime']).strftime('%Y%m%d_%H%M')}",
+                "signal_time": row["datetime"],
+                "direction": None,  # 信号级过滤时方向未知（未通过形态判定）
+                "pattern": _r,
+                "regime": row["regime"],
+                "blocked_reason": _br,
+                "blocked_stage": "signal",
+                "experiment_id": experiment_id,
+            })
+    all_blocked = signal_blocked + blocked_signals
+    blocked_df = pd.DataFrame(all_blocked)
     return {"trades": trade_df, "equity": eq,
             "summary": _summarize(trade_df, eq, cfg),
             "halt_events": ddc.events,
-            "injection_events": injection_events}
+            "injection_events": injection_events,
+            # R2-A 审计输出
+            "blocked_signals": blocked_df,
+            "q8_log": pd.DataFrame(q8_log),
+            "q9_log": pd.DataFrame(q9_log),
+            "audit": {
+                "experiment_id": experiment_id,
+                "config_hash": config_hash,
+                "n_trades": len(trades),
+                "n_blocked": len(all_blocked),
+            }}
 
 
 def _summarize(trades: pd.DataFrame, eq: pd.DataFrame, cfg: dict) -> dict:
